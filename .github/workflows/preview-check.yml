@@ -4,6 +4,8 @@ on:
   pull_request:
     paths:
       - "app/**"
+      - "utils/**"
+      - "supabase/**"
       - "package.json"
       - "package-lock.json"
       - "tsconfig.json"
@@ -28,3 +30,23 @@ jobs:
         env:
           NEXT_PUBLIC_SUPABASE_URL: https://example.supabase.co
           NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: preview-placeholder-key
+
+  rls-sql:
+    # Local throwaway Postgres only: never connects to Supabase Beta or production.
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: local-test-only
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      PGHOST: localhost
+      PGUSER: postgres
+      PGPASSWORD: local-test-only
+      PGDATABASE: postgres
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash supabase/tests/run-local.sh
