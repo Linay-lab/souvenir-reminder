@@ -1,0 +1,297 @@
+"""Local browser test of the TRIPIN cloud integration against the in-memory Supabase mock.
+Usage: python3 -I tests/e2e/run_e2e.py http://localhost:3123 [screenshot_dir]
+The app must be built with NEXT_PUBLIC_SUPABASE_URL=https://example.supabase.co."""
+import os, sys, json, re, traceback
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from playwright.sync_api import sync_playwright, expect
+from mock_supabase import MockSupabase
+
+BASE = sys.argv[1] if len(sys.argv) > 1 else "http://localhost:3123"
+SHOTS = sys.argv[2] if len(sys.argv) > 2 else "/tmp/tripin-shots"
+os.makedirs(SHOTS, exist_ok=True)
+results = []
+
+
+def check(name, fn):
+    try:
+        fn()
+        results.append((name, True, ""))
+        print("PASS", name)
+    except Exception as error:
+        results.append((name, False, str(error).splitlines()[0][:300]))
+        print("FAIL", name, "-", str(error).splitlines()[0][:300])
+
+
+def main():
+    mock = MockSupabase()
+    mock.add_user("a@test.tripin", "pass-a-123")
+    mock.add_user("b@test.tripin", "pass-b-123")
+    with sync_playwright() as p:
+        browser = p.chromium.launch(**({"executable_path": "/usr/bin/google-chrome"} if os.path.exists("/usr/bin/google-chrome") else {}), args=["--no-sandbox"])
+        ctx = browser.new_context(viewport={"width": 1280, "height": 900}, locale="zh-TW",
+                                  geolocation={"latitude": 26.2149, "longitude": 127.6792}, permissions=["geolocation"])
+        ctx.route(re.compile(r"https://example\.supabase\.co/.*"), mock.handle)
+        ctx.route(re.compile(r"https://(images\.unsplash\.com|cdn\.jsdelivr\.net)/.*"), lambda r: r.fulfill(status=204, body=""))
+        page = ctx.new_page()
+        errors = []
+        page.on("pageerror", lambda e: errors.append(str(e)))
+        page.on("dialog", lambda d: d.accept())
+        ed = lambda: page.locator("form#editor")
+
+        def login(email, password):
+            page.goto(BASE + "/login")
+            page.fill("input[type=email]", email)
+            page.fill("input[type=password]", password)
+            page.get_by_role("button", name="登入旅點").click()
+            page.wait_for_url(re.compile(r"/$|/\?"), timeout=15000)
+            expect(page.locator("main#app h1").first).to_be_visible(timeout=15000)
+
+        def toast(text):
+            expect(page.locator(".tripin-toast")).to_contain_text(text, timeout=10000)
+
+        check("未登入開啟首頁會導向登入頁並保留 next", lambda: (page.goto(BASE + "/shopping"), page.wait_for_url(re.compile(r"/login\?next=%2Fshopping"), timeout=15000)))
+        check("帳號 A 登入後進入首頁", lambda: login("a@test.tripin", "pass-a-123"))
+
+        def quick_collect():
+            page.get_by_role("button", name="＋ 快速收藏").click()
+            ed().locator("input[name=name]").fill("護唇膏")
+            ed().locator("select[name=type]").select_option("商品")
+            ed().locator("input[name=price]").fill("580")
+            ed().locator("select[name=currency]").select_option("JPY")
+            ed().locator("input[name=qty]").fill("3")
+            ed().locator("input[name=recipient]").fill("媽媽")
+            ed().locator("select[name=category]").select_option("託買")
+            ed().locator("input[type=file]").set_input_files({"name": "a.png", "mimeType": "image/png",
+                "buffer": bytes.fromhex("89504e470d0a1a0a0000000d4948445200000001000000010806000000" "1f15c4890000000d4944415478da63f8cfc0f01f0005fe02fea7d6a5b70000000049454e44ae426082")})
+            ed().get_by_role("button", name="儲存").click()
+            toast("已新增收藏")
+            assert len(mock.db["saved_collections"]) == 1 and mock.db["saved_collections"][0]["price"] == 580
+        check("首頁快速收藏商品（含照片、價格、託買對象），不需先建旅行", quick_collect)
+
+        def add_trip():
+            page.goto(BASE + "/trips")
+            page.get_by_role("button", name="＋ 新增旅行").first.click()
+            for name, value in [("name", "沖繩五日遊"), ("country", "日本"), ("city", "沖繩"), ("start", "2027-03-01"), ("end", "2027-03-05"), ("budget", "30000")]:
+                ed().locator(f"input[name={name}]").fill(value)
+            ed().get_by_role("button", name="儲存").click()
+            toast("已儲存旅行")
+            expect(page.locator(".v4-tripcard h3")).to_have_text("沖繩五日遊")
+            assert mock.db["trip_budgets"][0]["amount"] == 30000
+        check("新增旅行（名稱、國家、城市、日期、預算）", add_trip)
+        trip_id = lambda: mock.db["trips"][0]["id"]
+
+        def collect_to_trip():
+            page.goto(BASE + "/library")
+            page.locator(".v6-item").first.get_by_role("button", name="編輯").click()
+            ed().locator("select[name=trip]").select_option(trip_id())
+            ed().get_by_role("button", name="儲存").click()
+            toast("加入這趟旅行的購物清單")
+            assert len(mock.db["shopping_items"]) == 1 and len(mock.db["saved_collections"]) == 1
+            assert mock.db["shopping_items"][0]["price"] == 580 and mock.db["shopping_items"][0]["quantity"] == 3
+            expect(page.locator(".v6-item")).to_have_count(1)
+            assert len(mock.db["shopping_item_photos"]) == 1, "photo not copied"
+        check("收藏加入旅行：複製到購物清單（含照片），收藏仍保留", collect_to_trip)
+
+        def shopping_crud():
+            page.goto(BASE + "/shopping?trip=" + trip_id())
+            expect(page.locator("table.v3-table")).to_contain_text("護唇膏")
+            page.get_by_role("button", name="＋ 新增商品").click()
+            ed().locator("input[name=name]").fill("維他命")
+            ed().locator("input[name=qty]").fill("2")
+            ed().locator("input[name=recipient]").fill("爸爸")
+            ed().get_by_role("button", name="儲存").click()
+            toast("已新增到購物清單")
+            expect(page.locator("table.v3-table tbody tr")).to_have_count(2)
+            page.locator("table.v3-table tbody tr", has_text="維他命").locator("input[type=checkbox]").check()
+            expect(page.locator(".pill", has_text="已購 1 / 2")).to_be_visible(timeout=10000)
+            page.get_by_role("button", name="👤 依對象").click()
+            expect(page.locator(".scope-group h2", has_text="媽媽")).to_be_visible()
+            page.get_by_role("button", name="☷ 清單").click()
+            page.locator("table.v3-table tbody tr", has_text="維他命").get_by_role("button", name="編輯").click()
+            ed().locator("input[name=name]").fill("維他命 C")
+            ed().get_by_role("button", name="儲存").click()
+            toast("已更新商品")
+            expect(page.locator("table.v3-table")).to_contain_text("維他命 C")
+        check("購物清單：新增、編輯、勾選已購、依對象分組", shopping_crud)
+
+        def gps():
+            page.get_by_role("button", name="提醒設定與店家").click()
+            form = page.locator("#gpsStoreForm")
+            form.locator("input[name=name]").fill("藥妝店 國際通店")
+            form.get_by_role("button", name="使用目前位置").click()
+            expect(page.locator("#gpsStoreForm .notice")).to_contain_text("已填入目前位置", timeout=10000)
+            form.get_by_role("button", name="新增店家").click()
+            toast("已新增店家")
+            page.get_by_role("button", name="關閉").first.click()
+            page.locator("table.v3-table tbody tr", has_text="護唇膏").get_by_role("button", name="編輯").click()
+            ed().locator(".gps-place-option input").first.check()
+            ed().get_by_role("button", name="儲存").click()
+            toast("已更新商品")
+            assert len(mock.db["shopping_item_places"]) == 1
+            page.get_by_role("button", name="啟用定位提醒").click()
+            expect(page.locator(".gps-global-alerts .gps-alert")).to_contain_text("護唇膏 × 3", timeout=15000)
+            expect(page.locator(".gps-global-alerts .gps-alert")).to_contain_text("你附近有 1 項尚未購買的商品")
+            page.screenshot(path=f"{SHOTS}/desktop-shopping-gps.png", full_page=True)
+            page.get_by_role("button", name="停止定位").click()
+        check("GPS：新增分店、商品連結分店、靠近時合併提醒", gps)
+
+        def plans():
+            page.goto(BASE + "/plans?trip=" + trip_id())
+            for name, date, time_ in [("首里城", "2027-03-02", "10:00"), ("國際通", "2027-03-02", "09:00"), ("美麗海水族館", "2027-03-03", "")]:
+                page.get_by_role("button", name="＋ 新增行程").click()
+                ed().locator("input[name=name]").fill(name)
+                ed().locator("input[name=date]").fill(date)
+                if time_:
+                    ed().locator("input[name=time]").fill(time_)
+                ed().locator("select[name=transport]").select_option("公車")
+                ed().get_by_role("button", name="儲存").click()
+                toast("已新增行程")
+            days = page.locator(".v3-day")
+            expect(days).to_have_count(2)
+            first_day = page.locator(".v3-event").nth(0)
+            expect(first_day).to_contain_text("國際通")
+            expect(page.locator(".v3-event").nth(1)).to_contain_text("首里城")
+        check("行程：依日期分天、同一天依時間排序（與新增順序無關）", plans)
+
+        def plan_from_collection():
+            page.goto(BASE + "/library")
+            page.get_by_role("button", name="＋ 新增收藏").click()
+            ed().locator("select[name=type]").select_option("景點")
+            ed().locator("input[name=name]").fill("古宇利島")
+            ed().get_by_role("button", name="儲存").click()
+            toast("已新增收藏")
+            page.goto(BASE + "/plans?trip=" + trip_id())
+            page.get_by_role("button", name="♡ 從收藏加入").click()
+            page.locator(".library-list-item", has_text="古宇利島").get_by_role("button", name="加入").click()
+            ed().locator("input[name=date]").fill("2027-03-04")
+            ed().get_by_role("button", name="儲存").click()
+            toast("已新增行程")
+            stop = next(s for s in mock.db["itinerary_stops"] if s["title"] == "古宇利島")
+            assert stop["source_collection_id"] == next(c["id"] for c in mock.db["saved_collections"] if c["title"] == "古宇利島")
+        check("行程：從收藏庫加入景點（保留來源連結）", plan_from_collection)
+
+        def wallet():
+            page.goto(BASE + "/wallet?trip=" + trip_id())
+            for name, amount, currency, category in [("機場巴士", "1500", "JPY", "交通"), ("網卡", "399", "TWD", "其他")]:
+                page.get_by_role("button", name="＋ 新增支出").click()
+                ed().locator("input[name=name]").fill(name)
+                ed().locator("input[name=amount]").fill(amount)
+                ed().locator("select[name=currency]").select_option(currency)
+                ed().locator("select[name=category]").select_option(category)
+                ed().get_by_role("button", name="儲存").click()
+                toast("已新增支出")
+            budget = page.locator(".v3-budget")
+            expect(budget).to_contain_text("TWD 399")      # 只加總 TWD
+            expect(budget).to_contain_text("TWD 29,601")
+            expect(page.locator(".wallet-categories")).to_contain_text("交通：JPY 1,500")
+        check("錢包：新增支出、分類，不同幣別不互相加總", wallet)
+
+        def info():
+            page.goto(BASE + "/info?trip=" + trip_id())
+            page.get_by_role("button", name=re.compile("新增")).first.click()
+            ed().locator("input[name=name]").fill("去程 BR112")
+            ed().locator("select[name=type]").select_option("航班")
+            ed().get_by_role("button", name="儲存").click()
+            toast("已新增")
+            assert mock.db["trip_info"][0]["info_type"] == "航班"
+        check("旅行資訊：新增航班", info)
+
+        def overview():
+            page.goto(BASE + "/trips/" + trip_id())
+            expect(page.locator("h1")).to_contain_text("沖繩五日遊")
+            expect(page.locator(".v3-features")).to_contain_text("1/2")
+            expect(page.locator(".v3-panel")).to_contain_text("已支出 TWD 399")
+            page.screenshot(path=f"{SHOTS}/desktop-overview.png", full_page=True)
+        check("旅行總覽：購物進度、預算支出、各功能入口", overview)
+
+        def old_links():
+            page.goto(BASE + "/dashboard-preview?tripId=" + trip_id())
+            page.wait_for_url(re.compile(r"/trips/" + trip_id()))
+            page.goto(BASE + "/?tripId=" + trip_id())
+            page.wait_for_url(re.compile(r"/shopping\?.*trip=" + trip_id()))
+        check("舊網址（dashboard-preview、/?tripId=）導向新頁面", old_links)
+
+        def profile_export():
+            page.goto(BASE + "/profile")
+            expect(page.locator("main")).to_contain_text("a@test.tripin")
+            with page.expect_download() as download:
+                page.get_by_role("button", name="匯出備份 JSON").click()
+            data = json.loads(open(download.value.path()).read())
+            assert len(data["trips"]) == 1 and len(data["items"]) == 4, (len(data["trips"]), len(data["items"]))
+        check("個人中心：顯示帳號、匯出備份", profile_export)
+
+        def isolation():
+            page.get_by_role("button", name="登出").first.click()
+            page.wait_for_url(re.compile(r"/login"), timeout=15000)
+            login("b@test.tripin", "pass-b-123")
+            expect(page.locator(".stat").first).to_contain_text("0")
+            page.goto(BASE + "/library")
+            expect(page.locator(".v6-item")).to_have_count(0)
+            page.goto(BASE + "/trips/" + trip_id())
+            expect(page.locator("main")).to_contain_text("找不到這趟旅行")
+            page.goto(BASE + "/shopping?trip=" + trip_id())
+            expect(page.locator("main")).not_to_contain_text("護唇膏")
+        check("資料隔離：登出後換 B 帳號，看不到 A 的任何資料", isolation)
+
+        def import_backup():
+            local = {"trips": [{"id": "t1", "name": "京都三日", "country": "日本", "city": "京都", "start": "2027-05-01", "end": "2027-05-03", "budget": 20000}],
+                     "items": [{"id": "i1", "name": "抹茶", "type": "商品", "trip": "t1", "price": 1200, "qty": 2, "bought": False, "currency": "JPY"},
+                               {"id": "i2", "name": "伏見稻荷", "type": "景點", "price": 0, "qty": 1, "bought": False}],
+                     "plans": [{"id": "p1", "trip": "t1", "name": "清水寺", "date": "2027-05-01", "time": "09:00"}, {"id": "p2", "trip": "t1", "name": "沒有日期"}],
+                     "expenses": [{"id": "e1", "trip": "t1", "name": "車票", "amount": 500, "currency": "JPY", "date": "2027-05-01"}],
+                     "info": [{"id": "f1", "trip": "t1", "type": "機票", "name": "去程"}]}
+            path = "/tmp/tripin-local-backup.json"
+            open(path, "w").write(json.dumps(local, ensure_ascii=False))
+            page.goto(BASE + "/profile")
+            page.locator("input[type=file]").set_input_files(path)
+            toast("匯入完成")
+            b = mock.users["b@test.tripin"]["id"]
+            assert sum(1 for t in mock.db["trips"] if t["owner_id"] == b) == 1
+            assert sum(1 for t in mock.db["trips"] if t["owner_id"] != b) == 1   # A 的資料沒被動到
+            assert sum(1 for s in mock.db["itinerary_stops"] if s["user_id"] == b) == 1
+        check("匯入本機版備份：全部新增，不覆蓋其他資料，略過沒有日期的行程", import_backup)
+
+        def mobile():
+            m = browser.new_context(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True, locale="zh-TW")
+            m.route(re.compile(r"https://example\.supabase\.co/.*"), mock.handle)
+            m.route(re.compile(r"https://(images\.unsplash\.com|cdn\.jsdelivr\.net)/.*"), lambda r: r.fulfill(status=204, body=""))
+            mp = m.new_page()
+            mp.goto(BASE + "/login")
+            mp.fill("input[type=email]", "b@test.tripin"); mp.fill("input[type=password]", "pass-b-123")
+            mp.get_by_role("button", name="登入旅點").click()
+            mp.wait_for_url(re.compile(r"/$"), timeout=15000)
+            expect(mp.locator("#bottom")).to_be_visible()
+            expect(mp.locator("aside")).to_be_hidden()
+            mp.screenshot(path=f"{SHOTS}/mobile-home.png", full_page=True)
+            mp.locator("#bottom button").nth(2).click()
+            mp.wait_for_url(re.compile(r"/shopping"))
+            mp.screenshot(path=f"{SHOTS}/mobile-shopping.png", full_page=True)
+            m.close()
+        check("手機版：底部導覽、側欄隱藏", mobile)
+
+        def delete_trip():
+            page.goto(BASE + "/login")
+            page.get_by_role("button", name=re.compile("登出")).count()
+            ctx.clear_cookies()
+            page.evaluate("localStorage.clear()")
+            login("a@test.tripin", "pass-a-123")
+            page.goto(BASE + "/trips")
+            page.locator(".v4-tripcard").get_by_role("button", name="刪除").click()
+            toast("已刪除旅行")
+            a = mock.users["a@test.tripin"]["id"]
+            assert not any(s["created_by"] == a for s in mock.db["shopping_items"])
+            assert sum(1 for c in mock.db["saved_collections"] if c["user_id"] == a) == 2
+        check("刪除旅行：購物清單一併刪除，收藏庫保留", delete_trip)
+
+        check("沒有未處理的前端錯誤", lambda: (_ for _ in ()).throw(AssertionError("; ".join(errors[:3]))) if errors else None)
+        browser.close()
+    failed = [r for r in results if not r[1]]
+    print(f"\n{len(results) - len(failed)}/{len(results)} passed")
+    if mock.log:
+        print("mock errors:", mock.log[:5])
+    json.dump([{"name": n, "ok": ok, "detail": d} for n, ok, d in results], open(f"{SHOTS}/results.json", "w"), ensure_ascii=False, indent=1)
+    sys.exit(1 if failed else 0)
+
+
+if __name__ == "__main__":
+    main()

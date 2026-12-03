@@ -1,0 +1,35 @@
+/* Styles for parts added in the cloud integration (toast, GPS alerts, store list, overview cover).
+   Scoped under .tripin-root like the generated tripin.css. Final visuals follow the design images. */
+.tripin-root { min-height: 100vh; }
+.tripin-root .tripin-toast {
+  position: fixed; left: 50%; bottom: 96px; transform: translateX(-50%); z-index: 2000;
+  max-width: min(520px, calc(100vw - 32px)); padding: 12px 18px; border-radius: 14px;
+  background: #263c3b; color: #fff; box-shadow: 0 8px 28px #0003; font-size: 14px;
+}
+.tripin-root .tripin-toast.error { background: #9b3f3f; }
+.tripin-root .gps-global-alerts {
+  position: fixed; right: 12px; bottom: 130px; width: min(360px, calc(100vw - 24px));
+  max-height: 55vh; overflow: auto; z-index: 1500; display: grid; gap: 10px;
+}
+.tripin-root .gps-alert {
+  background: #fff; border: 1px solid #c5dcd3; border-left: 5px solid var(--green);
+  border-radius: 14px; padding: 14px 16px; box-shadow: 0 8px 24px #324b4222;
+}
+.tripin-root .gps-alert small { display: block; color: var(--muted); margin-top: 2px; }
+.tripin-root .gps-alert ul { margin: 8px 0 10px; padding-left: 20px; }
+.tripin-root .gps-store-list { list-style: none; padding: 0; margin: 8px 0 18px; display: grid; gap: 8px; }
+.tripin-root .gps-store-list li {
+  display: flex; gap: 10px; justify-content: space-between; align-items: center; flex-wrap: wrap;
+  border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px;
+}
+.tripin-root .gps-store-list small { display: block; color: var(--muted); }
+.tripin-root fieldset.gps-link { border: 1px solid var(--line); border-radius: 12px; padding: 10px 14px; margin: 12px 0; }
+.tripin-root .gps-place-option { display: inline-flex; gap: 6px; align-items: center; margin: 4px 14px 4px 0; }
+.tripin-root .trip-overview-cover { height: 240px; border-radius: 22px; position: relative; margin-bottom: 18px; background-repeat: no-repeat; }
+.tripin-root .plan-map-link { display: inline-block; margin-top: 4px; font-size: 13px; color: var(--green); }
+.tripin-root .wallet-categories { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.tripin-root a.btn { display: inline-block; text-decoration: none; }
+@media (max-width: 760px) {
+  .tripin-root .trip-overview-cover { height: 170px; }
+  .tripin-root .tripin-toast { bottom: 84px; }
+}

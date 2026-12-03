@@ -30,7 +30,7 @@ export default function LoginPage() {
           email: email.trim(),
           password,
           options: {
-            emailRedirectTo: "https://souvenir-reminder.vercel.app/",
+            emailRedirectTo: `${window.location.origin}/dashboard-preview`,
           },
         });
 
@@ -45,7 +45,9 @@ export default function LoginPage() {
 
         if (error) throw error;
 
-        router.push("/");
+        // 只接受站內相對路徑，避免被導到外部網站
+        const next = new URLSearchParams(window.location.search).get("next") || "/";
+        router.push(next.startsWith("/") && !next.startsWith("//") && !next.startsWith("/\\") ? next : "/");
         router.refresh();
       }
     } catch (error) {
@@ -67,7 +69,7 @@ export default function LoginPage() {
     const { error } = await supabase.auth.resetPasswordForEmail(
       email.trim(),
       {
-        redirectTo: "http://localhost:3000/auth/callback?next=/reset-password",
+        redirectTo: `${window.location.origin}/auth/callback?next=/reset-password`,
       }
     );
 
@@ -79,11 +81,11 @@ export default function LoginPage() {
     setMessage("重設密碼信已寄出，請到信箱查看 📩");
   }
   return (
-    <main className="min-h-screen bg-[#f8fafc] px-4 py-10">
+    <main className="min-h-screen bg-[#FAF9F6] px-4 py-10 text-[#34423D]">
       <div className="mx-auto max-w-md">
         <div className="mb-8 text-center">
           <div className="text-4xl">🧳</div>
-          <h1 className="mt-3 text-3xl font-bold text-slate-800">旅購</h1>
+          <h1 className="mt-3 text-3xl font-bold text-slate-800">旅點</h1>
           <p className="mt-2 text-sm text-slate-500">
             想買的，旅途中別再錯過。
           </p>
@@ -170,13 +172,13 @@ export default function LoginPage() {
               type="button"
               onClick={handleSubmit}
               disabled={loading}
-              className="w-full rounded-xl bg-slate-900 py-3 font-medium text-white disabled:opacity-50"
+              className="w-full rounded-xl bg-[#34423D] py-3 font-medium text-white disabled:opacity-50"
             >
               {loading
                 ? "處理中..."
                 : mode === "login"
-                  ? "登入旅購"
-                  : "建立旅購帳號"}
+                  ? "登入旅點"
+                  : "建立旅點帳號"}
             </button>
 
             {message && (
