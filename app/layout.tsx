@@ -15,20 +15,20 @@ const geistMono = Geist_Mono({
 export const metadata: Metadata = {
   metadataBase: new URL("https://souvenir-reminder.vercel.app"),
 
-  title: "旅購｜旅行購物清單",
-  description: "想買的，旅途中別再錯過。",
+  title: "旅點 TRIPIN｜每一站，都不錯過。",
+  description: "收藏想買、想吃、想去的地方，旅途中靠近店家時提醒你。",
 
   openGraph: {
-    title: "旅購｜旅行購物清單",
-    description: "想買的，旅途中別再錯過。",
+    title: "旅點 TRIPIN｜每一站，都不錯過。",
+    description: "收藏想買、想吃、想去的地方，旅途中靠近店家時提醒你。",
     url: "https://souvenir-reminder.vercel.app",
-    siteName: "旅購",
+    siteName: "旅點 TRIPIN",
     images: [
       {
         url: "/og-image.png",
         width: 1536,
         height: 1024,
-        alt: "旅購｜旅行購物清單",
+        alt: "旅點 TRIPIN",
       },
     ],
     locale: "zh_TW",

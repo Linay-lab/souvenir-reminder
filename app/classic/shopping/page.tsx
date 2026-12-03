@@ -451,7 +451,7 @@ if (!storageReady || !tripReady || !currencyReady) {
         <div className="mx-auto max-w-lg rounded-3xl bg-white p-8 shadow-sm">
           <h1 className="text-xl font-bold">無法開啟指定旅行</h1>
           <p role="alert" className="mt-3 text-sm text-red-700">{listError || "旅行尚未載入，請稍後重新整理。"}</p>
-          <a href="/dashboard-preview" className="mt-6 inline-block rounded-full bg-[#173f68] px-5 py-3 text-sm font-semibold text-white">返回旅行首頁</a>
+          <a href="/classic/dashboard" className="mt-6 inline-block rounded-full bg-[#173f68] px-5 py-3 text-sm font-semibold text-white">返回旅行首頁</a>
         </div>
       </main>
     );
@@ -499,7 +499,7 @@ if (!storageReady || !tripReady || !currencyReady) {
 
       
       {user && <div className="mx-auto max-w-6xl px-5 pt-4">
-        <a href="/dashboard-preview" className="inline-flex items-center rounded-full border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-[#173f68] hover:bg-slate-50">← 返回旅行首頁</a>
+        <a href="/classic/dashboard" className="inline-flex items-center rounded-full border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-[#173f68] hover:bg-slate-50">← 返回旅行首頁</a>
       </div>}
       <div className="mx-auto max-w-6xl px-4 py-6 md:px-6">
         {listError && <div role="alert" className="mb-4 rounded-xl bg-red-50 p-4 text-sm text-red-700">{listError}</div>}
@@ -514,7 +514,7 @@ if (!storageReady || !tripReady || !currencyReady) {
                 {tripName}
               </h1>
               <p className="mt-2 text-sm text-[#66746b]">這趟旅行想買的伴手禮，都整理在這裡。</p>
-              <a href="/dashboard-preview" className="mt-3 inline-flex items-center gap-1 text-sm font-semibold text-[#426b7d] hover:underline">↗ 切換或管理旅行</a>
+              <a href="/classic/dashboard" className="mt-3 inline-flex items-center gap-1 text-sm font-semibold text-[#426b7d] hover:underline">↗ 切換或管理旅行</a>
 <p className="mt-2 text-sm font-medium text-slate-600">
   📍 {destination || "尚未設定目的地"}
 </p>
@@ -561,7 +561,7 @@ if (!storageReady || !tripReady || !currencyReady) {
               </div>
             </div>
 
-            <a href="/collections" className="rounded-2xl border border-[#d9dfd5] bg-white px-5 py-3 text-sm font-semibold text-[#34423D] shadow-sm transition hover:-translate-y-0.5">♡ 從收藏庫找靈感</a>
+            <a href="/classic/collections" className="rounded-2xl border border-[#d9dfd5] bg-white px-5 py-3 text-sm font-semibold text-[#34423D] shadow-sm transition hover:-translate-y-0.5">♡ 從收藏庫找靈感</a>
           </div>
         </section>
 

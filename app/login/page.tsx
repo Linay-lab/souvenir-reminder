@@ -45,7 +45,9 @@ export default function LoginPage() {
 
         if (error) throw error;
 
-        router.push("/");
+        // 只接受站內相對路徑，避免被導到外部網站
+        const next = new URLSearchParams(window.location.search).get("next") || "/";
+        router.push(next.startsWith("/") && !next.startsWith("//") && !next.startsWith("/\\") ? next : "/");
         router.refresh();
       }
     } catch (error) {
@@ -83,7 +85,7 @@ export default function LoginPage() {
       <div className="mx-auto max-w-md">
         <div className="mb-8 text-center">
           <div className="text-4xl">🧳</div>
-          <h1 className="mt-3 text-3xl font-bold text-slate-800">旅購</h1>
+          <h1 className="mt-3 text-3xl font-bold text-slate-800">旅點</h1>
           <p className="mt-2 text-sm text-slate-500">
             想買的，旅途中別再錯過。
           </p>
@@ -175,8 +177,8 @@ export default function LoginPage() {
               {loading
                 ? "處理中..."
                 : mode === "login"
-                  ? "登入旅購"
-                  : "建立旅購帳號"}
+                  ? "登入旅點"
+                  : "建立旅點帳號"}
             </button>
 
             {message && (

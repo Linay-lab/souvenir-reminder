@@ -46,7 +46,7 @@ function ItineraryContent(){
  async function remove(s:Stop){if(!window.confirm("確定刪除這個行程？"))return;const {error:err}=await client.from("itinerary_stops").delete().eq("id",s.id).eq("user_id",userId).eq("trip_id",selected);if(err)setError(err.message);else setStops(prev=>prev.filter(x=>x.id!==s.id));}
  return <main className="min-h-screen bg-[#FAF9F6] px-4 pb-16 pt-8 text-[#34423D] sm:px-8">
  <StudioNavigation /><div className="mx-auto max-w-4xl">
- <a href="/dashboard-preview" className="text-sm font-semibold text-[#527586]">← 返回我的旅行</a>
+ <a href="/classic/dashboard" className="text-sm font-semibold text-[#527586]">← 返回我的旅行</a>
  <h1 className="mt-4 text-3xl font-bold">🗓️ 每日行程手帳</h1><p className="mt-2 text-sm text-[#718078]">先安排日期與時間，再慢慢把旅行填滿。</p>
  {error&&<p role="alert" className="my-4 rounded-xl bg-[#fff1e9] p-4 text-sm">{error}</p>}
  {loading?<p className="mt-8">載入中…</p>:trips.length===0?<p className="mt-8 rounded-2xl bg-white p-6">還沒有旅行，請先到「我的旅行」建立。</p>:<>

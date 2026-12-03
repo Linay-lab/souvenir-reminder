@@ -49,7 +49,7 @@ function WalletContent(){
  async function remove(e:Expense){if(!window.confirm("確定刪除這筆支出？"))return;const {error:err}=await db.from("trip_expenses").delete().eq("id",e.id).eq("user_id",userId).eq("trip_id",selected);if(err)setError(err.message);else setExpenses(x=>x.filter(y=>y.id!==e.id));}
  return <main className="min-h-screen bg-[#FAF9F6] px-4 pb-20 pt-8 text-[#34423D] sm:px-8">
  <StudioNavigation /><div className="mx-auto max-w-4xl">
- <a href="/dashboard-preview" className="text-sm font-semibold text-[#537887]">← 返回旅行首頁</a>
+ <a href="/classic/dashboard" className="text-sm font-semibold text-[#537887]">← 返回旅行首頁</a>
  <h1 className="mt-4 text-3xl font-bold">💳 旅行錢包</h1><p className="mt-2 text-sm text-[#7b867f]">記錄每一筆花費，分幣別查看總額，不會自動換匯或重複計入購物清單。</p>
  {error&&<p role="alert" className="my-4 rounded-2xl bg-[#fff1e9] p-4 text-sm">{error}</p>}
  {loading?<p className="mt-6">讀取中…</p>:trips.length===0?<p className="mt-6 rounded-2xl bg-white p-6">還沒有旅行，請先建立旅行。</p>:<>

@@ -6,6 +6,10 @@ on:
       - "app/**"
       - "utils/**"
       - "supabase/**"
+      - "tripin/**"
+      - "tests/**"
+      - "next.config.ts"
+      - ".github/workflows/**"
       - "package.json"
       - "package-lock.json"
       - "tsconfig.json"
@@ -50,3 +54,29 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: bash supabase/tests/run-local.sh
+
+  e2e:
+    # Browser test against an in-memory Supabase mock (tests/e2e/mock_supabase.py).
+    # Never connects to Supabase Beta or production.
+    runs-on: ubuntu-latest
+    env:
+      NEXT_PUBLIC_SUPABASE_URL: https://example.supabase.co
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: e2e-placeholder-key
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx next build --webpack
+      - run: pip install playwright==1.63.0 && python -m playwright install --with-deps chromium
+      - run: |
+          npx next start -p 3123 &
+          npx --yes wait-on http://localhost:3123/login
+          python tests/e2e/run_e2e.py http://localhost:3123 e2e-results
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-screenshots
+          path: e2e-results

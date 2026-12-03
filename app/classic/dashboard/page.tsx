@@ -15,11 +15,11 @@ const destinationParts = (value: string | null) => {
 };
 
 const features = [
-  {icon:"🗓️",name:"行程規劃",detail:"安排每日路線",href:"/itinerary"},
-  {icon:"🛍️",name:"購物清單",detail:"記下想買的好物",href:"/"},
-  {icon:"♡",name:"旅行收藏",detail:"整理喜歡的景點與美食",href:"/collections"},
-  {icon:"💳",name:"旅行錢包",detail:"管理預算與花費",href:"/wallet"},
-  {icon:"◉",name:"個人中心",detail:"帳號與設定",href:"/profile"},
+  {icon:"🗓️",name:"行程規劃",detail:"安排每日路線",href:"/classic/itinerary"},
+  {icon:"🛍️",name:"購物清單",detail:"記下想買的好物",href:"/classic/shopping"},
+  {icon:"♡",name:"旅行收藏",detail:"整理喜歡的景點與美食",href:"/classic/collections"},
+  {icon:"💳",name:"旅行錢包",detail:"管理預算與花費",href:"/classic/wallet"},
+  {icon:"◉",name:"個人中心",detail:"帳號與設定",href:"/classic/profile"},
   {icon:"💌",name:"體驗回饋",detail:"分享你的使用感受",href:"/feedback"},
 ];
 
@@ -678,7 +678,7 @@ export default function TravelDashboardPreview() {
         {tripId && <section className="mt-8" aria-label="目前旅行購物進度">
           <div className="mb-4 flex items-center justify-between gap-3">
             <h2 className="text-xl font-bold">這趟旅行的購物進度</h2>
-            <a href={`/?tripId=${encodeURIComponent(tripId)}`} className="text-sm font-semibold text-blue-700 hover:underline">查看清單 →</a>
+            <a href={`/classic/shopping?tripId=${encodeURIComponent(tripId)}`} className="text-sm font-semibold text-blue-700 hover:underline">查看清單 →</a>
           </div>
           {shoppingSummaryError && <p role="alert" className="mb-3 text-sm text-red-600">{shoppingSummaryError}</p>}
           <div className="grid grid-cols-2 gap-3 md:grid-cols-3">

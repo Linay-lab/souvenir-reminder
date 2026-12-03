@@ -110,7 +110,7 @@ export default function CollectionsPage() {
  <StudioNavigation />
     <div className="mx-auto max-w-5xl">
       <header className="mb-6 flex flex-wrap items-start justify-between gap-4">
-        <div><a href="/dashboard-preview" className="text-xs font-semibold tracking-widest text-[#7897A0]">TRAVEL STUDIO · 旅購</a><h1 className="mt-2 text-3xl font-bold">我的靈感收藏庫 ♡</h1><p className="mt-2 text-sm text-[#77837C]">喜歡的商品、景點與美食，先收藏起來。無須先建立旅行。</p></div>
+        <div><a href="/classic/dashboard" className="text-xs font-semibold tracking-widest text-[#7897A0]">TRAVEL STUDIO · 旅購</a><h1 className="mt-2 text-3xl font-bold">我的靈感收藏庫 ♡</h1><p className="mt-2 text-sm text-[#77837C]">喜歡的商品、景點與美食，先收藏起來。無須先建立旅行。</p></div>
         <button disabled={!userId} onClick={()=>{reset();setShowForm(true)}} className="rounded-2xl bg-[#A5AD96] px-5 py-3 font-semibold text-white disabled:opacity-50">＋ 新增收藏</button>
       </header>
       {message&&<p role="alert" className="mb-5 rounded-xl border border-[#ead6c7] bg-[#fff4eb] p-4 text-sm">{message}</p>}
