@@ -34,11 +34,15 @@ alter table public.shopping_items add column if not exists source_type text not 
 alter table public.shopping_items add column if not exists country     text not null default '';
 alter table public.shopping_items add column if not exists city        text not null default '';
 
--- ---------- 3. saved_collections：用途、對象、上傳照片路徑 ----------
+-- ---------- 3. saved_collections：用途、對象、上傳照片路徑、價格 ----------
 -- image_url 保留給外部網址；上傳照片改存私有 bucket 的路徑 image_path。
 alter table public.saved_collections add column if not exists purpose    text not null default '';
 alter table public.saved_collections add column if not exists recipient  text not null default '';
 alter table public.saved_collections add column if not exists image_path text not null default '';
+-- 收藏的商品也能記下價格、幣別與數量，加入旅行時一併帶入購物清單。
+alter table public.saved_collections add column if not exists price numeric(14,2) not null default 0 check (price >= 0);
+alter table public.saved_collections add column if not exists currency text not null default 'TWD';
+alter table public.saved_collections add column if not exists quantity integer not null default 1 check (quantity >= 1);
 
 -- ---------- 4. itinerary_stops：交通方式 ----------
 alter table public.itinerary_stops add column if not exists transport_mode text not null default '';
@@ -152,7 +156,7 @@ create table if not exists public.user_preferences (
   user_id uuid primary key references auth.users(id) on delete cascade,
   reminder_enabled boolean not null default false,
   reminder_radius integer not null default 300 check (reminder_radius in (100,150,200,300,500,1000)),
-  reminder_cooldown_minutes integer not null default 60 check (reminder_cooldown_minutes between 10 and 1440),
+  reminder_cooldown_minutes integer not null default 30 check (reminder_cooldown_minutes between 10 and 1440),
   updated_at timestamptz not null default now()
 );
 alter table public.user_preferences enable row level security;
