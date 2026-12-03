@@ -17,6 +17,7 @@ on:
   push:
     branches:
       - feature-travel-dashboard-20261024
+      - "tripin/**"
 
 jobs:
   verify:
