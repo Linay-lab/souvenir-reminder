@@ -143,3 +143,10 @@
 .tripin-root .tripin-toast { background: #3F4F49 !important; }
 .tripin-root .nav-icon { width: 22px; height: 22px; flex-shrink: 0; }
 .tripin-root .top { border-color: var(--line) !important; }
+
+/* 表單不超出卡片：iPhone 的日期／時間欄位有內建最小寬度，會把格線撐寬 */
+.tripin-root .two > *, .tripin-root .field { min-width: 0; }
+.tripin-root .field input, .tripin-root .field select, .tripin-root .field textarea { width: 100%; max-width: 100%; min-width: 0; }
+.tripin-root .field input[type="date"], .tripin-root .field input[type="time"], .tripin-root .field input[type="datetime-local"] { -webkit-appearance: none; appearance: none; display: block; min-height: 48px; text-align: left; }
+.tripin-root .field input::-webkit-date-and-time-value { text-align: left; }
+.tripin-root .modal { overflow-x: hidden; }
