@@ -33,3 +33,7 @@
   .tripin-root .trip-overview-cover { height: 170px; }
   .tripin-root .tripin-toast { bottom: 84px; }
 }
+
+.tripin-root.tripin-splash{display:flex;min-height:100dvh;align-items:center;justify-content:center;background:#FBF7EF}
+.tripin-root.tripin-splash .brand{text-align:center;color:#3F6A5D;font-size:28px}
+.tripin-root.tripin-splash .brand small{display:block;margin-top:8px;font-size:13px;color:#7a8a83}

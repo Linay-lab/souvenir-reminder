@@ -136,6 +136,8 @@ export function TripinShell({children}:{children:React.ReactNode}){
   photo:(url,title)=>{session.photoFocus=document.activeElement as HTMLElement;setLightbox({url,title});},
  }:null;
 
+ if(!user)return <div className="tripin-root tripin-splash"><div className="brand" role="status">旅點<small>正在確認登入狀態…</small></div></div>;
+
  return <div className="tripin-root">
   <aside><div className="brand">旅點<small>每一站，都不錯過。 · Beta</small></div><nav id="nav">{navs.map(n=>navButton(n))}</nav><div className="notice">Beta 測試版<br/>資料同步在你的帳號，換裝置登入也看得到。</div>{user&&<button className="beta-logout" onClick={()=>void signOut()}>↪ 登出</button>}</aside>
   <main id="app">{!value?<div className="notice" role="status">{user?'正在讀取雲端資料…':'正在確認登入狀態…'}</div>:<Context.Provider value={value}>{loadError&&<div className="notice" role="alert">{loadError} <button className="btn" onClick={()=>void load()}>重新讀取</button></div>}<GpsProvider key={user?.id}>{children}</GpsProvider></Context.Provider>}</main>
