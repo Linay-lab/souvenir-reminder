@@ -42,7 +42,7 @@ def main():
             page.goto(BASE + "/login")
             page.fill("input[type=email]", email)
             page.fill("input[type=password]", password)
-            page.get_by_role("button", name="登入旅點").click()
+            page.get_by_role("button", name="登機（登入）").click()
             page.wait_for_url(re.compile(r"/$|/\?"), timeout=15000)
             expect(page.locator("main#app h1").first).to_be_visible(timeout=15000)
 
@@ -50,6 +50,20 @@ def main():
             expect(page.locator(".tripin-toast")).to_contain_text(text, timeout=10000)
 
         check("未登入開啟首頁會導向登入頁並保留 next", lambda: (page.goto(BASE + "/shopping"), page.wait_for_url(re.compile(r"/login\?next=%2Fshopping"), timeout=15000)))
+        def google_button():
+            google = page.get_by_role("button", name="使用 Google 帳號登入")
+            page.goto(BASE + "/login?next=%2Fshopping")
+            expect(page.get_by_role("button", name="登機（登入）")).to_be_visible(timeout=15000)
+            page.wait_for_timeout(500)
+            assert google.count() == 0, "Google 未開啟時不應顯示按鈕"
+            mock.google_enabled = True
+            page.reload()
+            expect(google).to_be_enabled(timeout=15000)
+            with page.expect_request(re.compile(r"example\.supabase\.co/auth/v1/authorize\?provider=google"), timeout=15000) as req:
+                google.click()
+            assert "next%3D%252Fshopping" in req.value.url or "next%3D%2Fshopping" in req.value.url, req.value.url
+            mock.google_enabled = False
+        check("登入頁：Google 登入開啟後才顯示，並帶回原本要去的頁面", google_button)
         check("帳號 A 登入後進入首頁", lambda: login("a@test.tripin", "pass-a-123"))
 
         def quick_collect():
@@ -267,7 +281,7 @@ def main():
             mp = m.new_page()
             mp.goto(BASE + "/login")
             mp.fill("input[type=email]", "b@test.tripin"); mp.fill("input[type=password]", "pass-b-123")
-            mp.get_by_role("button", name="登入旅點").click()
+            mp.get_by_role("button", name="登機（登入）").click()
             mp.wait_for_url(re.compile(r"/$"), timeout=15000)
             expect(mp.locator("#bottom")).to_be_visible()
             expect(mp.locator("aside")).to_be_hidden()

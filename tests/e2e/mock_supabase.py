@@ -26,6 +26,7 @@ class MockSupabase:
         self.db = {t: [] for t in OWNER}
         self.files = {}     # (bucket, path) -> owner
         self.log = []
+        self.google_enabled = False  # mirrors Supabase Auth → Providers → Google
 
     def add_user(self, email, password):
         self.users[email] = {"id": str(uuid.uuid4()), "password": password}
@@ -67,6 +68,8 @@ class MockSupabase:
         return self._json(route, 404, {"message": "not mocked"})
 
     def _auth(self, route, req, path, url):
+        if path == "/auth/v1/settings":
+            return self._json(route, 200, {"external": {"email": True, "google": self.google_enabled}})
         if path == "/auth/v1/token":
             body = json.loads(req.post_data or "{}")
             grant = parse_qs(url.query).get("grant_type", [""])[0]
