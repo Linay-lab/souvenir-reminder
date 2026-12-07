@@ -30,7 +30,7 @@ export default function LoginPage() {
           email: email.trim(),
           password,
           options: {
-            emailRedirectTo: `${window.location.origin}/dashboard-preview`,
+            emailRedirectTo: `${window.location.origin}/auth/callback?next=/`,
           },
         });
 
