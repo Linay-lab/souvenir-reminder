@@ -17,7 +17,18 @@ import {TripEditor} from './TripEditor';
 import {GpsProvider} from './GpsReminder';
 
 type NavPage='home'|'trips'|'library'|'shopping'|'plans'|'wallet'|'info'|'profile';
-const navs:[NavPage,string][]=[['home','⌂ 首頁'],['trips','✈ 我的旅行'],['library','♡ 收藏庫'],['shopping','▣ 購物清單'],['plans','▤ 行程規劃'],['wallet','◈ 旅行錢包'],['info','⌁ 旅行資訊'],['profile','♙ 個人中心']];
+const navs:[NavPage,string,string][]=[['home','首頁','首頁'],['trips','我的旅行','旅行'],['library','收藏庫','收藏'],['shopping','購物清單','購物'],['plans','行程規劃','行程'],['wallet','旅行錢包','錢包'],['info','旅行資訊','資訊'],['profile','個人中心','我的']];
+const ICONS:Record<NavPage,React.ReactNode>={
+ home:<path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>,
+ trips:<><rect x="4" y="7" width="16" height="13" rx="2"/><path d="M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></>,
+ library:<path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/>,
+ shopping:<><path d="M5 8h14l-1 12H6z"/><path d="M9 8a3 3 0 0 1 6 0"/></>,
+ plans:<><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/></>,
+ wallet:<><rect x="3" y="6" width="18" height="13" rx="2"/><path d="M16 12h2M3 10h18"/></>,
+ info:<><path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5M10 13h6M10 17h6"/></>,
+ profile:<><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></>,
+};
+function NavIcon({page}:{page:NavPage}){return <svg className="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">{ICONS[page]}</svg>;}
 
 type ContextValue={
  data:LocalData;user:{id:string;email:string};
@@ -97,7 +108,7 @@ export function TripinShell({children}:{children:React.ReactNode}){
 
  const active=path==='/'?'home':path==='/trips'||path.startsWith('/trips/')?'trips':path==='/library'?'library':path==='/shopping'?'shopping':path==='/plans'?'plans':path==='/wallet'?'wallet':path==='/info'?'info':path==='/profile'?'profile':'';
  function navigate(page:NavPage){setEditor(null);router.push(page==='home'?'/':'/'+page);}
- const navButton=([page,label]:[NavPage,string],mobile=false)=><button key={page} className={active===page?'active':''} aria-label={mobile?label:undefined} aria-current={active===page?'page':undefined} onClick={()=>navigate(page)}>{label}</button>;
+ const navButton=([page,label,short]:[NavPage,string,string],mobile=false)=><button key={page} className={active===page?'active':''} aria-label={mobile?label:undefined} aria-current={active===page?'page':undefined} onClick={()=>navigate(page)}><NavIcon page={page}/><span>{mobile?short:label}</span></button>;
 
  const value:ContextValue|null=data&&user?{
   data,user,reload:load,signOut,
@@ -126,10 +137,9 @@ export function TripinShell({children}:{children:React.ReactNode}){
  }:null;
 
  return <div className="tripin-root">
-  <aside><div className="brand"><span className="tripin-brand-mark" aria-hidden="true">✦</span>旅點<small>每一站，都不錯過。 · Beta</small></div><nav id="nav">{navs.map(n=>navButton(n))}</nav><div className="notice">Beta 測試版<br/>資料同步在你的帳號，換裝置登入也看得到。</div>{user&&<button className="beta-logout" onClick={()=>void signOut()}>↪ 登出</button>}</aside>
+  <aside><div className="brand">旅點<small>每一站，都不錯過。 · Beta</small></div><nav id="nav">{navs.map(n=>navButton(n))}</nav><div className="notice">Beta 測試版<br/>資料同步在你的帳號，換裝置登入也看得到。</div>{user&&<button className="beta-logout" onClick={()=>void signOut()}>↪ 登出</button>}</aside>
   <main id="app">{!value?<div className="notice" role="status">{user?'正在讀取雲端資料…':'正在確認登入狀態…'}</div>:<Context.Provider value={value}>{loadError&&<div className="notice" role="alert">{loadError} <button className="btn" onClick={()=>void load()}>重新讀取</button></div>}<GpsProvider key={user?.id}>{children}</GpsProvider></Context.Provider>}</main>
-  <button id="mobileProfile" type="button" onClick={()=>navigate('profile')} aria-label="個人中心">♙</button>
-  <div className="bottom" id="bottom">{[navs[0],navs[1],navs[3],navs[4],navs[7]].map(n=>navButton(n,true))}</div>
+  <div className="bottom" id="bottom">{[navs[0],navs[1],navs[2],navs[3],navs[4]].map(n=>navButton(n,true))}</div>
   <div id="overlay">{value&&editor?.kind==='trip'&&<TripEditor trip={editor.trip} onSave={value.saveTrip} onClose={()=>setEditor(null)}/>}
    {value&&editor?.kind==='item'&&<ItemEditor item={editor.item} defaultTrip={editor.defaultTrip} data={value.data} onSave={value.saveItem} onClose={()=>setEditor(null)}/>}
   </div>

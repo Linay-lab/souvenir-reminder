@@ -53,6 +53,10 @@ export function Shopping({requestedTrip}:{requestedTrip:string}){
       <div><h1>購物清單</h1><div className="muted"/></div>
       {trip&&<button className="btn primary" onClick={()=>openItem(undefined,trip.id)}>＋ 新增商品</button>}
     </div>
+    {trip&&<div className="shop-summary">
+      <div className="ring" style={{background:`conic-gradient(var(--sage) 0 ${products.length?Math.round(bought/products.length*100):0}%, #EFE8DA 0 100%)`}}><span>{products.length?Math.round(bought/products.length*100):0}%</span></div>
+      <div><div>已買 <b style={{fontSize:18,color:'var(--green)'}}>{bought}</b> / {products.length} 項</div><div className="muted" style={{fontSize:13}}>{trip.name}</div></div>
+    </div>}
     {data.trips.length>0&&<GpsPanel/>}
     {!data.trips.length?<div className="empty">
       <p>新增旅行後，就能整理該趟的購物清單。也可以先把想買的商品存進收藏庫。</p>
@@ -75,20 +79,19 @@ export function Shopping({requestedTrip}:{requestedTrip:string}){
           <div className="layout-switch" role="group" aria-label="整理方式">{([['list','☷ 清單'],['recipient','👤 依對象'],['store','🏬 依店家']] as const).map(([key,label])=><button key={key} className={'btn '+(view===key?'active-layout':'')} aria-pressed={view===key} onClick={()=>setView(key)}>{label}</button>)}</div>
         </>}
       </div>
-      {trip&&view!=='list'?<GroupedView items={filtered} by={view} onToggle={toggle} onEdit={item=>openItem(item)}/>:trip?<div className="v3-panel">
-        <div className="row"><h2>購物清單</h2><span className="pill">已購 {bought} / {products.length}</span></div>
-        <div className="v3-table-wrap"><table className="v3-table">
-          <thead><tr>{['商品','分類','單價','數量','合計','狀態','操作'].map(title=><th key={title}>{title}</th>)}</tr></thead>
-          <tbody>{filtered.length?filtered.map(item=><tr key={item.id}>
-            <td><div className="mini"><ProductPhoto item={item}/><div><strong>{item.name}</strong><small style={{display:'block',color:'#81909f'}}>{item.place||item.city||''}</small></div></div></td>
-            <td><span className="pill">{item.category||'自用'}</span>{item.recipient&&item.recipient!=='自己'?<small style={{display:'block'}}>給 {item.recipient}</small>:null}</td>
-            <td>{money(item.price,item.currency)}</td><td>{item.qty}</td><td>{money(item.price*item.qty,item.currency)}</td>
-            <td><label><input type="checkbox" checked={item.bought} onChange={()=>toggle(item.id)}/> {item.bought?'已購買':'未購買'}</label></td>
-            <td><button className="btn" onClick={()=>openItem(item)}>編輯</button>{' '}<button className="btn" onClick={()=>gps.openFinder(item)}>找店家</button>{' '}<button className="btn danger" onClick={()=>remove(item.id)}>刪除</button></td>
-          </tr>):<tr><td colSpan={7}>尚無符合條件的商品</td></tr>}</tbody>
-        </table></div>
+      {trip&&view!=='list'?<GroupedView items={filtered} by={view} onToggle={toggle} onEdit={item=>openItem(item)}/>:trip?<>
+        <div className="shop-list">{filtered.length?filtered.map(item=><div className={'shop-row'+(item.bought?' done':'')} key={item.id}>
+          <ProductPhoto item={item}/>
+          <div className="info">
+            <strong>{item.name} × {item.qty}</strong>
+            <small>{money(item.price,item.currency)}{item.qty>1?` · 小計 ${money(item.price*item.qty,item.currency)}`:''}{item.place?` · ${item.place}`:''}</small>
+            <span className={'tag'+(item.category==='託買'?' warm':'')} style={{marginTop:4}}>{item.category==='託買'&&item.recipient&&item.recipient!=='自己'?`${item.recipient}託買`:item.recipient&&item.recipient!=='自己'?`${item.category||'自用'} · 給${item.recipient}`:item.category||'自用'}</span>
+            <div className="row-actions"><button className="btn" onClick={()=>openItem(item)}>編輯</button><button className="btn" onClick={()=>gps.openFinder(item)}>找店家</button><button className="btn danger" onClick={()=>remove(item.id)}>刪除</button></div>
+          </div>
+          <input type="checkbox" checked={item.bought} onChange={()=>toggle(item.id)} aria-label={`${item.name} ${item.bought?'已購買':'未購買'}`}/>
+        </div>):<div className="empty" style={{margin:'12px 0'}}>尚無符合條件的商品</div>}</div>
         <p className="notice">合計：{totals(filtered)}。不同幣別各自加總，不會自動換算。</p>
-      </div>:filtered.length?data.trips.map(candidate=>{
+      </>:filtered.length?data.trips.map(candidate=>{
         const items=groups.get(candidate.id);
         if(!items?.length)return null;
         return <section className="scope-group" key={candidate.id}>

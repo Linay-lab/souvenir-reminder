@@ -53,7 +53,7 @@ def main():
         check("帳號 A 登入後進入首頁", lambda: login("a@test.tripin", "pass-a-123"))
 
         def quick_collect():
-            page.get_by_role("button", name="＋ 快速收藏").click()
+            page.get_by_role("button", name="♡ 快速收藏").click()
             ed().locator("input[name=name]").fill("護唇膏")
             ed().locator("select[name=type]").select_option("商品")
             ed().locator("input[name=price]").fill("580")
@@ -77,7 +77,12 @@ def main():
             toast("已儲存旅行")
             expect(page.locator(".v4-tripcard h3")).to_have_text("沖繩五日遊")
             assert mock.db["trip_budgets"][0]["amount"] == 30000
-        check("新增旅行（名稱、國家、城市、日期、預算）", add_trip)
+            page.goto(BASE + "/")
+            expect(page.locator(".ticket")).to_contain_text("沖繩五日遊")
+            page.locator(".ticket").first.click()
+            page.wait_for_url(re.compile(r"/trips/"))
+            expect(page.locator(".pass")).to_contain_text("沖繩五日遊")
+        check("新增旅行，首頁出現數字票根，點票根進入旅行總覽", add_trip)
         trip_id = lambda: mock.db["trips"][0]["id"]
 
         def collect_to_trip():
@@ -94,24 +99,24 @@ def main():
 
         def shopping_crud():
             page.goto(BASE + "/shopping?trip=" + trip_id())
-            expect(page.locator("table.v3-table")).to_contain_text("護唇膏")
+            expect(page.locator(".shop-list")).to_contain_text("護唇膏")
             page.get_by_role("button", name="＋ 新增商品").click()
             ed().locator("input[name=name]").fill("維他命")
             ed().locator("input[name=qty]").fill("2")
             ed().locator("input[name=recipient]").fill("爸爸")
             ed().get_by_role("button", name="儲存").click()
             toast("已新增到購物清單")
-            expect(page.locator("table.v3-table tbody tr")).to_have_count(2)
-            page.locator("table.v3-table tbody tr", has_text="維他命").locator("input[type=checkbox]").check()
-            expect(page.locator(".pill", has_text="已購 1 / 2")).to_be_visible(timeout=10000)
+            expect(page.locator(".shop-row")).to_have_count(2)
+            page.locator(".shop-row", has_text="維他命").locator("input[type=checkbox]").check()
+            expect(page.locator(".shop-summary")).to_contain_text("已買 1 / 2", timeout=10000)
             page.get_by_role("button", name="👤 依對象").click()
             expect(page.locator(".scope-group h2", has_text="媽媽")).to_be_visible()
             page.get_by_role("button", name="☷ 清單").click()
-            page.locator("table.v3-table tbody tr", has_text="維他命").get_by_role("button", name="編輯").click()
+            page.locator(".shop-row", has_text="維他命").get_by_role("button", name="編輯").click()
             ed().locator("input[name=name]").fill("維他命 C")
             ed().get_by_role("button", name="儲存").click()
             toast("已更新商品")
-            expect(page.locator("table.v3-table")).to_contain_text("維他命 C")
+            expect(page.locator(".shop-list")).to_contain_text("維他命 C")
         check("購物清單：新增、編輯、勾選已購、依對象分組", shopping_crud)
 
         def gps():
@@ -123,7 +128,7 @@ def main():
             form.get_by_role("button", name="新增店家").click()
             toast("已新增店家")
             page.get_by_role("button", name="關閉").first.click()
-            page.locator("table.v3-table tbody tr", has_text="護唇膏").get_by_role("button", name="編輯").click()
+            page.locator(".shop-row", has_text="護唇膏").get_by_role("button", name="編輯").click()
             ed().locator(".gps-place-option input").first.check()
             ed().get_by_role("button", name="儲存").click()
             toast("已更新商品")
@@ -199,9 +204,12 @@ def main():
         def overview():
             page.goto(BASE + "/trips/" + trip_id())
             expect(page.locator("h1")).to_contain_text("沖繩五日遊")
-            expect(page.locator(".v3-features")).to_contain_text("1/2")
-            expect(page.locator(".v3-panel")).to_contain_text("已支出 TWD 399")
+            expect(page.locator(".j-cards")).to_contain_text("1 / 2 已買")
+            expect(page.locator(".j-cards")).to_contain_text("29,601")
             page.screenshot(path=f"{SHOTS}/desktop-overview.png", full_page=True)
+            page.goto(BASE + "/")
+            expect(page.locator(".ticket")).to_have_count(1)
+            page.screenshot(path=f"{SHOTS}/desktop-home.png", full_page=True)
         check("旅行總覽：購物進度、預算支出、各功能入口", overview)
 
         def old_links():
@@ -224,7 +232,8 @@ def main():
             page.get_by_role("button", name="登出").first.click()
             page.wait_for_url(re.compile(r"/login"), timeout=15000)
             login("b@test.tripin", "pass-b-123")
-            expect(page.locator(".stat").first).to_contain_text("0")
+            expect(page.locator(".stamp").first).to_contain_text("0")
+            expect(page.locator(".ticket")).to_have_count(0)
             page.goto(BASE + "/library")
             expect(page.locator(".v6-item")).to_have_count(0)
             page.goto(BASE + "/trips/" + trip_id())
@@ -263,9 +272,12 @@ def main():
             expect(mp.locator("#bottom")).to_be_visible()
             expect(mp.locator("aside")).to_be_hidden()
             mp.screenshot(path=f"{SHOTS}/mobile-home.png", full_page=True)
-            mp.locator("#bottom button").nth(2).click()
+            mp.locator("#bottom button").nth(3).click()
             mp.wait_for_url(re.compile(r"/shopping"))
             mp.screenshot(path=f"{SHOTS}/mobile-shopping.png", full_page=True)
+            mp.goto(BASE + "/trips/" + next(t["id"] for t in mock.db["trips"] if t["name"] == "京都三日"))
+            expect(mp.locator(".pass")).to_be_visible()
+            mp.screenshot(path=f"{SHOTS}/mobile-overview.png", full_page=True)
             m.close()
         check("手機版：底部導覽、側欄隱藏", mobile)
 

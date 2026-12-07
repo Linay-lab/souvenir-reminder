@@ -81,13 +81,13 @@ export default function LoginPage() {
     setMessage("重設密碼信已寄出，請到信箱查看 📩");
   }
   return (
-    <main className="min-h-screen bg-[#FAF9F6] px-4 py-10 text-[#34423D]">
+    <main className="min-h-screen bg-[#FBF7EF] px-4 py-10 text-[#34423D]">
       <div className="mx-auto max-w-md">
         <div className="mb-8 text-center">
           <div className="text-4xl">🧳</div>
           <h1 className="mt-3 text-3xl font-bold text-slate-800">旅點</h1>
           <p className="mt-2 text-sm text-slate-500">
-            想買的，旅途中別再錯過。
+            每一站，都不錯過。
           </p>
         </div>
 
@@ -172,7 +172,7 @@ export default function LoginPage() {
               type="button"
               onClick={handleSubmit}
               disabled={loading}
-              className="w-full rounded-xl bg-[#34423D] py-3 font-medium text-white disabled:opacity-50"
+              className="w-full rounded-xl bg-[#3F6A5D] py-3 font-medium text-white disabled:opacity-50"
             >
               {loading
                 ? "處理中..."
