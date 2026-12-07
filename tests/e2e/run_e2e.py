@@ -82,11 +82,24 @@ def main():
             assert len(mock.db["saved_collections"]) == 1 and mock.db["saved_collections"][0]["price"] == 580
         check("首頁快速收藏商品（含照片、價格、託買對象），不需先建旅行", quick_collect)
 
+        def pick_range(y, m, d1, d2):
+            """Hotel-style calendar: open it, go to the month, tap departure then return."""
+            ed().get_by_role("button", name=re.compile("^出發日期")).click()
+            head = ed().locator(".drp-head b")
+            for _ in range(48):
+                if head.inner_text().replace(" ", "") == f"{y}年{m}月":
+                    break
+                ed().get_by_role("button", name="下個月").click()
+            ed().get_by_role("button", name=f"{y}年{m}月{d1}日", exact=True).click()
+            ed().get_by_role("button", name=f"{y}年{m}月{d2}日", exact=True).click()
+
         def add_trip():
             page.goto(BASE + "/trips")
             page.get_by_role("button", name="＋ 新增旅行").first.click()
-            for name, value in [("name", "沖繩五日遊"), ("country", "日本"), ("city", "沖繩"), ("start", "2027-03-01"), ("end", "2027-03-05"), ("budget", "30000")]:
+            for name, value in [("name", "沖繩五日遊"), ("country", "日本"), ("city", "沖繩"), ("budget", "30000")]:
                 ed().locator(f"input[name={name}]").fill(value)
+            pick_range(2027, 3, 1, 5)
+            expect(ed().get_by_text("4 晚 5 天")).to_be_visible()
             ed().get_by_role("button", name="儲存").click()
             toast("已儲存旅行")
             expect(page.locator(".v4-tripcard h3")).to_have_text("沖繩五日遊")
@@ -292,8 +305,28 @@ def main():
             mp.goto(BASE + "/trips/" + next(t["id"] for t in mock.db["trips"] if t["name"] == "京都三日"))
             expect(mp.locator(".pass")).to_be_visible()
             mp.screenshot(path=f"{SHOTS}/mobile-overview.png", full_page=True)
+            # 手機新增旅行：儲存鈕不能被底部選單蓋住，要真的點得到（用 tap，不強制）
+            mp.goto(BASE + "/trips")
+            mp.get_by_role("button", name="＋ 新增旅行").first.click()
+            me = mp.locator("form#editor")
+            me.locator("input[name=name]").fill("福岡")
+            me.get_by_role("button", name=re.compile("^出發日期")).tap()
+            me.get_by_role("button", name="下個月").tap()
+            days = me.locator(".drp-day")
+            days.nth(15).tap(); days.nth(20).tap()
+            expect(me.get_by_text("5 晚 6 天")).to_be_visible()
+            mp.screenshot(path=f"{SHOTS}/mobile-trip-editor.png")
+            save = me.get_by_role("button", name="儲存")
+            save.scroll_into_view_if_needed()
+            box = save.bounding_box(); nav = mp.locator("#bottom").bounding_box()
+            hit = mp.evaluate("([x,y])=>document.elementFromPoint(x,y)?.textContent", [box["x"] + box["width"] / 2, box["y"] + box["height"] / 2])
+            assert hit == "儲存", f"儲存鈕被蓋住了：{hit} / nav {nav}"
+            save.tap()
+            expect(mp.get_by_text("已儲存旅行")).to_be_visible(timeout=15000)
+            t = next(t for t in mock.db["trips"] if t["name"] == "福岡")
+            assert t["end_date"] > t["start_date"], t
             m.close()
-        check("手機版：底部導覽、側欄隱藏", mobile)
+        check("手機版：底部導覽、側欄隱藏；新增旅行用日曆選日期並能按儲存", mobile)
 
         def delete_trip():
             page.goto(BASE + "/login")
