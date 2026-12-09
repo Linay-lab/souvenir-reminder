@@ -194,3 +194,27 @@
 .tripin-root #coverCropImage { background-color: #DCE8E1 !important; }
 .tripin-root .cover-quick-actions button { color: #3F6A5D !important; border-color: #8DB2A2 !important; }
 .tripin-root .cover-position-field small { color: #6F6656 !important; }
+
+/* 共享旅行 */
+.tripin-root .pill.shared { background: #E3EDE8 !important; color: #3F6A5D !important; margin-left: 6px; }
+.tripin-root .ticket-shared { display: inline-block; margin-left: 8px; font-size: 12px; font-weight: 500; color: #3F6A5D; background: #E3EDE8; border-radius: 999px; padding: 1px 8px; vertical-align: middle; }
+.tripin-root .share-members { list-style: none; padding: 0; margin: 14px 0; display: grid; gap: 10px; }
+.tripin-root .share-members li { display: flex; align-items: center; gap: 12px; }
+.tripin-root .share-members .avatar { width: 38px; height: 38px; border-radius: 19px; background: #DCE8E1; color: #3F6A5D; display: flex; align-items: center; justify-content: center; font-weight: 700; flex-shrink: 0; }
+.tripin-root .share-members .who { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.tripin-root .share-members .who small { color: #6F6656; font-size: 12px; }
+.tripin-root .share-invite { display: grid; gap: 10px; border-top: 1px dashed #E6DCCB; padding-top: 14px; }
+.tripin-root .share-invite input { font-size: 13px; }
+
+/* 航班卡 */
+.tripin-root .flight-card { background: #F3F7F4; border-radius: 16px; padding: 14px 16px; margin: 8px 0; }
+.tripin-root .flight-route { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.tripin-root .flight-route > div { display: flex; flex-direction: column; min-width: 0; }
+.tripin-root .flight-route b { font-size: 26px; letter-spacing: 1px; color: #3F6A5D; line-height: 1.1; }
+.tripin-root .flight-route span { font-size: 18px; color: #3A3530; }
+.tripin-root .flight-route small { font-size: 12px; color: #6F6656; }
+.tripin-root .flight-plane { color: #C9785B; font-size: 22px; flex: 1; text-align: center; border-top: 2px dashed #E6DCCB; line-height: 0; padding-top: 2px; }
+.tripin-root .flight-meta { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 12px 0 0; }
+.tripin-root .flight-meta div { display: flex; flex-direction: column; }
+.tripin-root .flight-meta dt { font-size: 11px; color: #6F6656; }
+.tripin-root .flight-meta dd { margin: 0; font-size: 15px; font-weight: 500; }

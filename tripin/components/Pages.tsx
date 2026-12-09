@@ -5,6 +5,8 @@ import {CollectionCards} from './Library';
 import {useTripin} from './TripinShell';
 import {Data,type Trip} from '../lib/types';
 import {coverStyle,tripPhoto} from '../lib/media';
+import {ShareButton} from './SharePanel';
+import {infoText} from '../lib/flight';
 
 const money=(v:number,c='TWD')=>`${c} ${Number(v||0).toLocaleString()}`;
 const today=()=>{const d=new Date();return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;};
@@ -20,7 +22,7 @@ export function tripStatus(t:Trip){
 
 
 export function TripCard({trip:t}:{trip:Trip}){
- const {data,openTrip,removeTrip,photo}=useTripin(),router=useRouter();
+ const {data,openTrip,removeTrip,leaveTrip,photo}=useTripin(),router=useRouter();
  const items=data.items.filter(x=>x.origin==='shopping'&&x.trip===t.id),done=items.filter(x=>x.bought).length,pct=items.length?Math.round(done/items.length*100):0;
  return <article className="v4-tripcard">
   <div className="v4-tripimage" style={coverStyle(t)}>
@@ -28,13 +30,20 @@ export function TripCard({trip:t}:{trip:Trip}){
    <span className="v4-tag">{tripStatus(t)}</span>
   </div>
   <div className="v4-tripbody">
-   <span className="pill">{t.country||'旅行'}{t.city?' · '+t.city:''}</span><h3>{t.name}</h3>
+   <span className="pill">{t.country||'旅行'}{t.city?' · '+t.city:''}</span>{sharedLabel(t)&&<span className="pill shared">{sharedLabel(t)}</span>}<h3>{t.name}</h3>
    <p className="muted">{t.start||'未定'} — {t.end||'未定'}</p>
    <div className="row"><span>購物進度 {done}/{items.length}</span><strong>{pct}%</strong></div>
    <div className="progress"><span style={{width:`${pct}%`}}/></div>
-   <div className="actions"><button className="btn primary" onClick={()=>router.push('/trips/'+encodeURIComponent(t.id))}>進入旅行</button><button className="btn" onClick={()=>openTrip(t)}>編輯</button><button className="btn danger" onClick={()=>void removeTrip(t.id)}>刪除</button></div>
+   <div className="actions"><button className="btn primary" onClick={()=>router.push('/trips/'+encodeURIComponent(t.id))}>進入旅行</button><button className="btn" onClick={()=>openTrip(t)}>編輯</button>{t.role==='editor'?<button className="btn danger" onClick={()=>void leaveTrip(t.id)}>離開</button>:<button className="btn danger" onClick={()=>void removeTrip(t.id)}>刪除</button>}</div>
   </div>
  </article>;
+}
+
+/** 共享旅行的小標籤：我是旅伴 → 由誰建立；我建立且有旅伴 → 幾人共享 */
+function sharedLabel(t:Trip){
+ const n=t.members?.length||0;
+ if(t.role==='editor'){const owner=t.members?.find(m=>m.role==='owner');return owner?`👥 ${owner.name} 的旅行`:'👥 共享旅行';}
+ return n>1?`👥 ${n} 人共享`:'';
 }
 
 function daysUntil(date?:string){if(!date)return null;const d=dayDiff(today(),date);return Number.isFinite(d)?d:null;}
@@ -50,7 +59,7 @@ export function TripTicket({trip:t}:{trip:Trip}){
  return <button type="button" className="ticket" onClick={()=>router.push('/trips/'+encodeURIComponent(t.id))} aria-label={`${t.name}，查看旅行總覽`}>
   <span className="ticket-photo" style={coverStyle(t)}/>
   <span className="ticket-main">
-   <b className="name">{t.name}</b>
+   <b className="name">{t.name}{sharedLabel(t)&&<span className="ticket-shared">{sharedLabel(t)}</span>}</b>
    <span className="dates">{t.start||'日期未定'}{t.end?' — '+t.end:''}{t.city||t.country?` · ${[t.country,t.city].filter(Boolean).join(' ')}`:''}</span>
    <span className="ticket-stats">
     <span>購物<b>{done}/{items.length}</b></span>
@@ -132,7 +141,7 @@ export function Overview({id}:{id:string}){
  return <>
   <div className="j-head">
    <button className="btn" onClick={()=>router.push('/trips')}>‹ 我的旅行</button>
-   <button className="btn" onClick={()=>openTrip(t)}>編輯旅行</button>
+   <span className="actions" style={{margin:0}}><ShareButton trip={t}/><button className="btn" onClick={()=>openTrip(t)}>編輯旅行</button></span>
   </div>
   <article className="pass">
    <div className="pass-cover" style={coverStyle(t,cover)}>
@@ -161,7 +170,7 @@ export function Overview({id}:{id:string}){
   </section>
   <section className="j-panel">
    <div className="j-section-title" style={{margin:0}}><h2>旅行資訊</h2><button className="j-link" onClick={()=>go('info')}>管理</button></div>
-   {info.length?info.slice(0,4).map(x=><div className="info-row" key={x.id}><span className={'tag'+(x.type==='住宿'?' warm':'')}>{x.type||'其他'}</span><span>{x.name}{x.value?` · ${x.value}`:''}</span></div>)
+   {info.length?info.slice(0,4).map(x=><div className="info-row" key={x.id}><span className={'tag'+(x.type==='住宿'?' warm':'')}>{x.type||'其他'}</span><span>{x.name}{infoText(x)?` · ${infoText(x)}`:''}</span></div>)
     :<p className="muted">航班、住宿、訂位都可以記在這裡。</p>}
   </section>
   {t.notes&&<section className="j-panel"><h2>備註</h2><p style={{whiteSpace:'pre-wrap'}}>{t.notes}</p></section>}

@@ -5,7 +5,7 @@
 // signed-in user changed while it was in flight (see TripinShell).
 
 import type { SupabaseClient } from '@supabase/supabase-js';
-import type { Expense, Info, Item, LocalData, Plan, ShoppingPlace, Trip } from './types';
+import type { Expense, Info, InvitePreview, Item, LocalData, Plan, ShoppingPlace, Trip, TripMember } from './types';
 import { planDate, planTime } from './plan-calendar';
 
 const BUCKET = {
@@ -69,19 +69,20 @@ export function createCloudRepository(db: SupabaseClient, userId: string) {
   }
 
   async function load(): Promise<LocalData> {
-    const [trips, budgets, covers, items, photos, itemPlaces, places, collections, stops, expenses, info, prefs] = await Promise.all([
-      db.from('trips').select('*').eq('owner_id', userId).order('start_date', { ascending: true, nullsFirst: false }),
-      db.from('trip_budgets').select('trip_id,currency,amount').eq('owner_id', userId),
-      db.from('trip_covers').select('trip_id,storage_path,position_x,position_y,zoom').eq('owner_id', userId),
-      db.from('shopping_items').select('*').eq('created_by', userId).order('created_at', { ascending: true }),
-      db.from('shopping_item_photos').select('item_id,storage_path,sort_order').eq('owner_id', userId).order('sort_order'),
+    const [trips, budgets, covers, items, photos, itemPlaces, places, collections, stops, expenses, info, prefs, members] = await Promise.all([
+      db.from('trips').select('*').order('start_date', { ascending: true, nullsFirst: false }),
+      db.from('trip_budgets').select('trip_id,currency,amount'),
+      db.from('trip_covers').select('trip_id,storage_path,position_x,position_y,zoom'),
+      db.from('shopping_items').select('*').order('created_at', { ascending: true }),
+      db.from('shopping_item_photos').select('item_id,storage_path,sort_order').order('sort_order'),
       db.from('shopping_item_places').select('item_id,place_id').eq('user_id', userId),
       db.from('shopping_places').select('*').eq('user_id', userId).order('created_at'),
       db.from('saved_collections').select('*').eq('user_id', userId).order('created_at', { ascending: true }),
-      db.from('itinerary_stops').select('*').eq('user_id', userId).order('visit_date').order('visit_time', { nullsFirst: false }).order('sort_order'),
-      db.from('trip_expenses').select('*').eq('user_id', userId).order('expense_date').order('created_at'),
-      db.from('trip_info').select('*').eq('user_id', userId).order('sort_order').order('created_at'),
+      db.from('itinerary_stops').select('*').order('visit_date').order('visit_time', { nullsFirst: false }).order('sort_order'),
+      db.from('trip_expenses').select('*').order('expense_date').order('created_at'),
+      db.from('trip_info').select('*').order('sort_order').order('created_at'),
       db.from('user_preferences').select('*').eq('user_id', userId).maybeSingle(),
+      db.from('trip_members').select('trip_id,user_id,role,display_name').order('joined_at'),
     ]);
     const tripRows = check(trips, '讀取旅行') as Row[];
     const coverRows = (check(covers, '讀取封面') || []) as Row[];
@@ -109,10 +110,19 @@ export function createCloudRepository(db: SupabaseClient, userId: string) {
       placesByItem.set(s(link.item_id), list);
     }
 
+    // 共享旅行的成員；資料庫尚未啟用共享時（沒有這張表）當作沒有成員
+    const membersByTrip = new Map<string, TripMember[]>();
+    for (const m of (members.error ? [] : (members.data || [])) as Row[]) {
+      const list = membersByTrip.get(s(m.trip_id)) || [];
+      list.push({ userId: s(m.user_id), name: s(m.display_name) || '旅伴', role: s(m.role) === 'owner' ? 'owner' : 'editor', me: s(m.user_id) === userId });
+      membersByTrip.set(s(m.trip_id), list);
+    }
+
     const data: LocalData = emptyData();
     data.trips = tripRows.map((r): Trip => {
       const cover = coverByTrip.get(s(r.id));
       return {
+        role: s(r.owner_id) === userId ? 'owner' : 'editor', members: membersByTrip.get(s(r.id)) || [],
         id: s(r.id), name: s(r.name), country: s(r.country), city: s(r.city) || (!r.country ? s(r.destination) : ''),
         start: s(r.start_date), end: s(r.end_date), notes: s(r.notes), currency: s(r.currency) || 'TWD',
         budget: budgetByTrip.get(s(r.id)) || 0,
@@ -161,17 +171,17 @@ export function createCloudRepository(db: SupabaseClient, userId: string) {
   // ---------- trips ----------
   async function saveTrip(trip: Trip, editing: boolean) {
     const row = {
-      id: trip.id, owner_id: userId, name: s(trip.name).trim() || '我的旅行',
+      id: trip.id, name: s(trip.name).trim() || '我的旅行',
       destination: [trip.country, trip.city].filter(Boolean).join(' ') || null,
       country: s(trip.country), city: s(trip.city), notes: s(trip.notes),
       start_date: nullableDate(trip.start), end_date: nullableDate(trip.end),
     };
-    if (editing) check(await db.from('trips').update(row).eq('id', trip.id).eq('owner_id', userId), '更新旅行');
-    else check(await db.from('trips').insert({ ...row, currency: 'TWD' }), '新增旅行');
+    if (editing) check(await db.from('trips').update(row).eq('id', trip.id), '更新旅行');
+    else check(await db.from('trips').insert({ ...row, owner_id: userId, currency: 'TWD' }), '新增旅行');
     const currency = trip.currency || 'TWD';
     check(await db.from('trip_budgets').upsert({ trip_id: trip.id, owner_id: userId, currency, amount: Math.max(0, n(trip.budget)) }, { onConflict: 'trip_id,currency' }), '儲存預算');
 
-    const existing = await db.from('trip_covers').select('storage_path').eq('trip_id', trip.id).eq('owner_id', userId).maybeSingle();
+    const existing = await db.from('trip_covers').select('storage_path').eq('trip_id', trip.id).maybeSingle();
     const oldPath = existing.data ? s(existing.data.storage_path) : '';
     const position = { position_x: n(trip.coverX, 50), position_y: n(trip.coverY, 50), zoom: n(trip.coverZoom, 1.35) };
     if (isDataImage(trip.cover)) {
@@ -180,17 +190,17 @@ export function createCloudRepository(db: SupabaseClient, userId: string) {
       check(await db.from('trip_covers').upsert({ trip_id: trip.id, owner_id: userId, storage_path: path, ...position, updated_at: new Date().toISOString() }, { onConflict: 'trip_id' }), '儲存封面');
       if (oldPath) await removeFiles(BUCKET.cover, [oldPath]);
     } else if (!trip.cover && oldPath) {
-      check(await db.from('trip_covers').delete().eq('trip_id', trip.id).eq('owner_id', userId), '移除封面');
+      check(await db.from('trip_covers').delete().eq('trip_id', trip.id), '移除封面');
       await removeFiles(BUCKET.cover, [oldPath]);
     } else if (oldPath) {
-      check(await db.from('trip_covers').update({ ...position, updated_at: new Date().toISOString() }).eq('trip_id', trip.id).eq('owner_id', userId), '更新封面位置');
+      check(await db.from('trip_covers').update({ ...position, updated_at: new Date().toISOString() }).eq('trip_id', trip.id), '更新封面位置');
     }
   }
 
   async function removeTrip(id: string) {
     const [cover, photos] = await Promise.all([
-      db.from('trip_covers').select('storage_path').eq('trip_id', id).eq('owner_id', userId),
-      db.from('shopping_item_photos').select('storage_path').eq('trip_id', id).eq('owner_id', userId),
+      db.from('trip_covers').select('storage_path').eq('trip_id', id),
+      db.from('shopping_item_photos').select('storage_path').eq('trip_id', id),
     ]);
     check(await db.from('trips').delete().eq('id', id).eq('owner_id', userId), '刪除旅行');
     await removeFiles(BUCKET.cover, ((cover.data || []) as Row[]).map(r => s(r.storage_path)));
@@ -234,7 +244,7 @@ export function createCloudRepository(db: SupabaseClient, userId: string) {
     if (item.origin === 'shopping') {
       if (!item.trip) throw new CloudError('購物清單的商品必須屬於一趟旅行');
       if (!editing) { await insertShopping(item, item.id); return '已新增到購物清單'; }
-      check(await db.from('shopping_items').update(shoppingRow(item)).eq('id', item.id).eq('created_by', userId), '更新商品');
+      check(await db.from('shopping_items').update(shoppingRow(item)).eq('id', item.id), '更新商品');
       if (isDataImage(item.image)) await addItemPhoto(item.id, s(item.trip), item.image!);
       await setItemPlaces(item.id, item.placeIds || (item.shoppingPlaceId ? [item.shoppingPlaceId] : []));
       return '已更新商品';
@@ -278,13 +288,13 @@ export function createCloudRepository(db: SupabaseClient, userId: string) {
 
   async function toggleItem(item: Item) {
     if (item.origin !== 'shopping') return;
-    check(await db.from('shopping_items').update({ bought: !item.bought }).eq('id', item.id).eq('created_by', userId), '更新購買狀態');
+    check(await db.from('shopping_items').update({ bought: !item.bought }).eq('id', item.id), '更新購買狀態');
   }
 
   async function removeItem(item: Item) {
     if (item.origin === 'shopping') {
-      const photos = await db.from('shopping_item_photos').select('storage_path').eq('item_id', item.id).eq('owner_id', userId);
-      check(await db.from('shopping_items').delete().eq('id', item.id).eq('created_by', userId), '刪除商品');
+      const photos = await db.from('shopping_item_photos').select('storage_path').eq('item_id', item.id);
+      check(await db.from('shopping_items').delete().eq('id', item.id), '刪除商品');
       await removeFiles(BUCKET.item, ((photos.data || []) as Row[]).map(r => s(r.storage_path)));
     } else {
       const old = await db.from('saved_collections').select('image_path').eq('id', item.id).eq('user_id', userId).maybeSingle();
@@ -305,15 +315,15 @@ export function createCloudRepository(db: SupabaseClient, userId: string) {
       place_name: s(plan.place), address: s(plan.address), notes: s(plan.note), transport_mode: s(plan.transport),
       sort_order: Math.round(n(plan.sort)),
     };
-    if (editing) check(await db.from('itinerary_stops').update(row).eq('id', plan.id).eq('user_id', userId), '更新行程');
+    if (editing) check(await db.from('itinerary_stops').update(row).eq('id', plan.id), '更新行程');
     else check(await db.from('itinerary_stops').insert({ id: plan.id, user_id: userId, source_collection_id: sourceCollectionId || null, ...row }), '新增行程');
   }
   async function removePlan(id: string) {
-    check(await db.from('itinerary_stops').delete().eq('id', id).eq('user_id', userId), '刪除行程');
+    check(await db.from('itinerary_stops').delete().eq('id', id), '刪除行程');
   }
   async function reorderPlans(ids: string[]) {
     for (const [index, id] of ids.entries()) {
-      check(await db.from('itinerary_stops').update({ sort_order: index }).eq('id', id).eq('user_id', userId), '調整行程順序');
+      check(await db.from('itinerary_stops').update({ sort_order: index }).eq('id', id), '調整行程順序');
     }
   }
 
@@ -328,11 +338,11 @@ export function createCloudRepository(db: SupabaseClient, userId: string) {
       category: EXPENSE_CATEGORIES.includes(s(expense.category)) ? s(expense.category) : '其他',
       shopping_item_id: expense.itemId || null,
     };
-    if (editing) check(await db.from('trip_expenses').update(row).eq('id', expense.id).eq('user_id', userId), '更新支出');
+    if (editing) check(await db.from('trip_expenses').update(row).eq('id', expense.id), '更新支出');
     else check(await db.from('trip_expenses').insert({ id: expense.id, user_id: userId, ...row }), '新增支出');
   }
   async function removeExpense(id: string) {
-    check(await db.from('trip_expenses').delete().eq('id', id).eq('user_id', userId), '刪除支出');
+    check(await db.from('trip_expenses').delete().eq('id', id), '刪除支出');
   }
 
   // ---------- trip info ----------
@@ -342,11 +352,11 @@ export function createCloudRepository(db: SupabaseClient, userId: string) {
       trip_id: info.trip, info_type: INFO_TYPES.includes(s(info.type)) ? s(info.type) : '其他',
       title: s(info.name).trim(), detail: s(info.value), notes: s(info.note),
     };
-    if (editing) check(await db.from('trip_info').update(row).eq('id', info.id).eq('user_id', userId), '更新旅行資訊');
+    if (editing) check(await db.from('trip_info').update(row).eq('id', info.id), '更新旅行資訊');
     else check(await db.from('trip_info').insert({ id: info.id, user_id: userId, ...row }), '新增旅行資訊');
   }
   async function removeInfo(id: string) {
-    check(await db.from('trip_info').delete().eq('id', id).eq('user_id', userId), '刪除旅行資訊');
+    check(await db.from('trip_info').delete().eq('id', id), '刪除旅行資訊');
   }
 
   // ---------- GPS places & preferences ----------
@@ -411,7 +421,34 @@ export function createCloudRepository(db: SupabaseClient, userId: string) {
     return count;
   }
 
+  // ---------- sharing ----------
+  function sharingError(error: { code?: string; message?: string }, action: string): never {
+    if (error.code === 'PGRST202' || error.code === '42883' || error.code === 'PGRST205') throw new CloudError('共享功能還沒有在資料庫啟用。');
+    throw new CloudError(`${action}失敗：${error.message || '請稍後再試'}`);
+  }
+  async function inviteLink(tripId: string, fresh = false) {
+    const { data, error } = await db.rpc('create_trip_invite', { p_trip: tripId, p_fresh: fresh });
+    if (error) sharingError(error, '建立邀請連結');
+    return s(data);
+  }
+  async function previewInvite(token: string): Promise<InvitePreview | null> {
+    const { data, error } = await db.rpc('trip_invite_preview', { p_token: token });
+    if (error) sharingError(error, '讀取邀請');
+    const r = ((data || []) as Row[])[0];
+    return r ? { tripId: s(r.trip_id), name: s(r.trip_name), start: s(r.start_date), end: s(r.end_date), owner: s(r.owner_name), joined: Boolean(r.already_member) } : null;
+  }
+  async function acceptInvite(token: string) {
+    const { data, error } = await db.rpc('accept_trip_invite', { p_token: token });
+    if (error) sharingError(error, '加入旅行');
+    return s(data);
+  }
+  /** 擁有者移除旅伴，或旅伴自己離開 */
+  async function removeMember(tripId: string, memberId: string) {
+    check(await db.from('trip_members').delete().eq('trip_id', tripId).eq('user_id', memberId), '移除旅伴');
+  }
+
   return {
+    inviteLink, previewInvite, acceptInvite, removeMember,
     load, saveTrip, removeTrip, saveItem, toggleItem, removeItem, savePlan, removePlan, reorderPlans,
     saveExpense, removeExpense, saveInfo, removeInfo, savePlace, removePlace, savePreferences, importBackup,
   };

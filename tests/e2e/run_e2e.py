@@ -26,6 +26,7 @@ def main():
     mock = MockSupabase()
     mock.add_user("a@test.tripin", "pass-a-123")
     mock.add_user("b@test.tripin", "pass-b-123")
+    mock.add_user("c@test.tripin", "pass-c-123")
     with sync_playwright() as p:
         browser = p.chromium.launch(**({"executable_path": "/usr/bin/google-chrome"} if os.path.exists("/usr/bin/google-chrome") else {}), args=["--no-sandbox"])
         ctx = browser.new_context(viewport={"width": 1280, "height": 900}, locale="zh-TW",
@@ -230,12 +231,28 @@ def main():
         def info():
             page.goto(BASE + "/info?trip=" + trip_id())
             page.get_by_role("button", name=re.compile("新增")).first.click()
-            ed().locator("input[name=name]").fill("去程 BR112")
             ed().locator("select[name=type]").select_option("航班")
+            ed().locator("input[name=no]").fill("br 112")
+            ed().locator("input[name=from]").fill("TPE 桃園")
+            ed().locator("input[name=to]").fill("OKA 那霸")
+            ed().locator("input[name=dep]").fill("08:30")
+            ed().locator("input[name=arr]").fill("11:05")
+            ed().locator("input[name=terminal]").fill("T2")
+            ed().locator("input[name=booking]").fill("abc123")
             ed().get_by_role("button", name="儲存").click()
             toast("已新增")
-            assert mock.db["trip_info"][0]["info_type"] == "航班"
-        check("旅行資訊：新增航班", info)
+            row = mock.db["trip_info"][0]
+            assert row["info_type"] == "航班" and row["title"] == "BR112 TPE→OKA", row
+            card = page.locator(".flight-card")
+            expect(card).to_contain_text("TPE"); expect(card).to_contain_text("08:30")
+            expect(card).to_contain_text("OKA"); expect(card).to_contain_text("11:05")
+            expect(card).to_contain_text("BR112"); expect(card).to_contain_text("2027/03/01")   # 預設帶入出發日
+            expect(card).to_contain_text("ABC123")
+            page.screenshot(path=f"{SHOTS}/flight-card.png")
+            # 總覽不會出現原始資料，而是一行摘要
+            page.goto(BASE + "/trips/" + trip_id())
+            expect(page.locator(".info-row")).to_contain_text("BR112 · 3/1 08:30 · TPE → OKA 11:05")
+        check("旅行資訊：航班欄位（號碼、機場、時間、航廈、訂位）顯示成航班卡", info)
 
         def overview():
             page.goto(BASE + "/trips/" + trip_id())
@@ -350,6 +367,67 @@ def main():
             assert not any(s["created_by"] == a for s in mock.db["shopping_items"])
             assert sum(1 for c in mock.db["saved_collections"] if c["user_id"] == a) == 2
         check("刪除旅行：購物清單一併刪除，收藏庫保留", delete_trip)
+
+        def shared_trip():
+            """A invites C by link; C joins, edits; A sees it; A removes C."""
+            def session(email, password, mobile=False):
+                c = browser.new_context(viewport={"width": 390, "height": 844} if mobile else {"width": 1280, "height": 900},
+                                        is_mobile=mobile, has_touch=mobile, locale="zh-TW")
+                c.route(re.compile(r"https://example\.supabase\.co/.*"), mock.handle)
+                c.route(re.compile(r"https://(images\.unsplash\.com|cdn\.jsdelivr\.net)/.*"), lambda r: r.fulfill(status=204, body=""))
+                pg = c.new_page(); pg.on("dialog", lambda d: d.accept()); pg.on("pageerror", lambda e: errors.append(str(e)))
+                return c, pg
+            ca, pa = session("a@test.tripin", "pass-a-123")
+            pa.goto(BASE + "/login"); pa.fill("input[type=email]", "a@test.tripin"); pa.fill("input[type=password]", "pass-a-123")
+            pa.get_by_role("button", name="登機（登入）").click(); pa.wait_for_url(re.compile(r"/$"))
+            pa.goto(BASE + "/trips"); pa.get_by_role("button", name="＋ 新增旅行").first.click()
+            pa.locator("form#editor input[name=name]").fill("大阪")
+            pa.locator("form#editor").get_by_role("button", name="儲存").click()
+            expect(pa.get_by_text("已儲存旅行")).to_be_visible()
+            trip = next(t for t in mock.db["trips"] if t["name"] == "大阪")
+            pa.goto(BASE + "/trips/" + trip["id"])
+            pa.get_by_role("button", name=re.compile("同行者")).click()
+            pa.get_by_role("button", name="🔗 產生邀請連結").click()
+            link = pa.get_by_label("邀請連結").input_value()
+            assert re.search(r"/join/[0-9a-f]{64}$", link), link
+
+            # C 還沒加入時看不到
+            cc, pc = session("c@test.tripin", "pass-c-123", mobile=True)
+            pc.goto(link)                      # 未登入 → 先去登入，登入後回到邀請頁
+            pc.wait_for_url(re.compile(r"/login\?next=%2Fjoin%2F"))
+            pc.fill("input[type=email]", "c@test.tripin"); pc.fill("input[type=password]", "pass-c-123")
+            pc.get_by_role("button", name="登機（登入）").click()
+            pc.wait_for_url(re.compile(r"/join/"))
+            expect(pc.get_by_text("a 邀請你一起編輯")).to_be_visible(timeout=15000)
+            expect(pc.get_by_role("heading", name="大阪")).to_be_visible()
+            pc.screenshot(path=f"{SHOTS}/join-invite.png")
+            pc.get_by_role("button", name="加入旅行").tap()
+            pc.wait_for_url(re.compile(r"/trips/" + trip["id"]))
+            expect(pc.locator(".pass")).to_contain_text("大阪")
+
+            # C 一起編輯購物清單
+            pc.goto(BASE + "/shopping?trip=" + trip["id"])
+            pc.get_by_role("button", name=re.compile("新增")).first.tap()
+            pc.locator("form#editor input[name=name]").fill("C 想買的章魚燒粉")
+            pc.locator("form#editor").get_by_role("button", name="儲存").tap()
+            expect(pc.get_by_text("C 想買的章魚燒粉")).to_be_visible(timeout=15000)
+            pc.goto(BASE + "/trips")
+            expect(pc.locator(".v4-tripcard")).to_contain_text("a 的旅行")
+            expect(pc.locator(".v4-tripcard").get_by_role("button", name="刪除")).to_have_count(0)
+
+            # A 回到畫面就看到 C 加的；名單有兩人；移除 C
+            pa.goto(BASE + "/shopping?trip=" + trip["id"])
+            expect(pa.get_by_text("C 想買的章魚燒粉")).to_be_visible(timeout=15000)
+            pa.goto(BASE + "/trips/" + trip["id"])
+            pa.get_by_role("button", name=re.compile("同行者")).click()
+            expect(pa.locator(".share-members li")).to_have_count(2)
+            pa.screenshot(path=f"{SHOTS}/share-panel.png")
+            pa.locator(".share-members li", has_text="c").get_by_role("button", name="移除").click()
+            expect(pa.get_by_text("已移除旅伴")).to_be_visible()
+            pc.goto(BASE + "/trips")
+            expect(pc.locator(".v4-tripcard")).to_have_count(0)
+            ca.close(); cc.close()
+        check("共享旅行：邀請連結→旅伴登入加入→一起編輯→建立者看到→移除旅伴", shared_trip)
 
         check("沒有未處理的前端錯誤", lambda: (_ for _ in ()).throw(AssertionError("; ".join(errors[:3]))) if errors else None)
         browser.close()

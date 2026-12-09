@@ -41,6 +41,8 @@ type ContextValue={
  savePlace:(place:ShoppingPlace,editing:boolean)=>Promise<boolean>;removePlace:(id:string)=>Promise<void>;
  savePreferences:(prefs:{reminderEnabled:boolean;radius:number})=>Promise<boolean>;
  exportBackup:()=>string;importBackup:(text:string)=>Promise<boolean>;
+ /** 共享：取得邀請連結（fresh 會讓舊連結失效）、移除旅伴或自己離開 */
+ inviteLink:(tripId:string,fresh?:boolean)=>Promise<string|null>;removeMember:(tripId:string,memberId:string,name:string)=>Promise<void>;leaveTrip:(tripId:string)=>Promise<void>;
  tripFilter:string;setTripFilter:(filter:string)=>void;
  notify:(text:string,error?:boolean)=>void;
  photo:(url:string,title:string)=>void;
@@ -85,6 +87,7 @@ export function TripinShell({children}:{children:React.ReactNode}){
   return()=>{alive=false;sub.subscription.unsubscribe();};
  },[load,router]);
 
+ useEffect(()=>{const back=()=>{if(document.visibilityState==='visible')void load();};document.addEventListener('visibilitychange',back);return()=>document.removeEventListener('visibilitychange',back);},[load]);
  useEffect(()=>{if(!toast)return;const t=window.setTimeout(()=>setToast(null),toast.error?6000:3000);return()=>window.clearTimeout(t);},[toast]);
  useEffect(()=>{if(!lightbox)return;document.body.classList.add('photo-open');photoButton.current?.focus();const key=(event:KeyboardEvent)=>{if(event.key==='Escape')setLightbox(null);};window.addEventListener('keydown',key);return()=>{document.body.classList.remove('photo-open');window.removeEventListener('keydown',key);session.photoFocus?.focus();};},[lightbox]);
 
@@ -127,6 +130,12 @@ export function TripinShell({children}:{children:React.ReactNode}){
   savePlace:(place,editing)=>run(r=>r.savePlace(place,editing),editing?'已更新店家':'已新增店家'),
   removePlace:id=>confirmRun('確定刪除這家店？商品與這家店的提醒連結會一併移除。',r=>r.removePlace(id),'已刪除店家')(),
   savePreferences:prefs=>run(r=>r.savePreferences(prefs),'已儲存提醒設定'),
+  inviteLink:async(tripId,fresh=false)=>{const r=session.repo;if(!r)return null;
+   try{const token=await r.inviteLink(tripId,fresh);await load();if(fresh)notify('已產生新連結，舊連結已失效');return `${window.location.origin}/join/${token}`;}
+   catch(error){notify(message(error),true);return null;}},
+  removeMember:async(tripId,memberId,name)=>{if(!window.confirm(`確定把「${name}」移出這趟旅行？對方將看不到這趟旅行。`))return;await run(r=>r.removeMember(tripId,memberId),'已移除旅伴');},
+  leaveTrip:async tripId=>{if(!window.confirm('確定離開這趟旅行？你將看不到它，除非再收到邀請連結。'))return;
+   if(await run(r=>r.removeMember(tripId,session.userId||''),'已離開旅行'))router.push('/trips');},
   exportBackup:()=>{const d=data;return JSON.stringify({app:'tripin-cloud-export',version:1,exportedAt:new Date().toISOString(),trips:d.trips.map(({cover:_cover,...t})=>t),items:d.items.map(({image:_image,...i})=>i),plans:d.plans,expenses:d.expenses,info:d.info,shoppingPlaces:d.shoppingPlaces,shoppingReminderRadius:d.shoppingReminderRadius},null,2);},
   importBackup:async text=>{let parsed;try{parsed=Data.normalizeBackup(JSON.parse(text));}catch{notify('檔案格式不正確，請選擇旅點 TRIPIN 匯出的備份 JSON。',true);return false;}
    const total=parsed.trips.length+parsed.items.length+parsed.plans.length+parsed.expenses.length+parsed.info.length;

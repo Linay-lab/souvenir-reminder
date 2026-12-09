@@ -13,10 +13,18 @@ OWNER = {
     "shopping_items": "created_by", "shopping_item_photos": "owner_id", "shopping_item_places": "user_id",
     "shopping_places": "user_id", "saved_collections": "user_id", "itinerary_stops": "user_id",
     "trip_expenses": "user_id", "trip_info": "user_id", "user_preferences": "user_id", "beta_feedback": "user_id",
+    "trip_members": "user_id", "trip_invites": "created_by",
 }
+# Shared trips (20261209_trip_sharing_beta.sql): these are visible and editable by the
+# trip owner and its members; the creator column is fixed once written.
+TRIP_SCOPED = {"trips", "trip_budgets", "trip_covers", "shopping_items", "shopping_item_photos",
+               "itinerary_stops", "trip_expenses", "trip_info", "trip_members"}
+KEEP_CREATOR = {"trips": "owner_id", "shopping_items": "created_by", "itinerary_stops": "user_id",
+                "trip_expenses": "user_id", "trip_info": "user_id"}
 PK = {"trip_budgets": ["trip_id", "currency"], "trip_covers": ["trip_id"], "user_preferences": ["user_id"],
-      "shopping_item_places": ["item_id", "place_id"]}
-TRIP_CHILDREN = ["trip_budgets", "trip_covers", "shopping_items", "shopping_item_photos", "itinerary_stops", "trip_expenses", "trip_info"]
+      "shopping_item_places": ["item_id", "place_id"], "trip_members": ["trip_id", "user_id"], "trip_invites": ["token"]}
+TRIP_CHILDREN = ["trip_budgets", "trip_covers", "shopping_items", "shopping_item_photos", "itinerary_stops", "trip_expenses", "trip_info",
+                 "trip_members", "trip_invites"]
 
 
 class MockSupabase:
@@ -121,11 +129,73 @@ class MockSupabase:
                     return False
         return True
 
+    def can_edit(self, uid, trip_id):
+        return any(t["id"] == trip_id and t["owner_id"] == uid for t in self.db["trips"]) or \
+            any(m["trip_id"] == trip_id and m["user_id"] == uid for m in self.db["trip_members"])
+
+    def _is_owner(self, uid, trip_id):
+        return any(t["id"] == trip_id and t["owner_id"] == uid for t in self.db["trips"])
+
     def _visible(self, table, uid):
+        if table == "trips":
+            return [r for r in self.db[table] if self.can_edit(uid, r["id"])]
+        if table in TRIP_SCOPED:
+            return [r for r in self.db[table] if self.can_edit(uid, r.get("trip_id"))]
+        if table == "trip_invites":
+            return [r for r in self.db[table] if self._is_owner(uid, r["trip_id"])]
         col = OWNER[table]
         return [r for r in self.db[table] if r.get(col) == uid]
 
+    def _name(self, uid):
+        return next((e.split("@")[0] for e, u in self.users.items() if u["id"] == uid), "旅伴")
+
+    def _rpc(self, route, req, fn):
+        uid = self._uid(req)
+        args = json.loads(req.post_data or "{}")
+        deny = lambda msg: self._json(route, 403, {"code": "42501", "message": msg})
+        if not uid:
+            return deny("sign in first")
+        def active(tok):
+            return next((i for i in self.db["trip_invites"] if i["token"] == tok and not i.get("revoked")), None)
+        def ensure_member(trip_id, who, role):
+            if not any(m["trip_id"] == trip_id and m["user_id"] == who for m in self.db["trip_members"]):
+                self.db["trip_members"].append({"trip_id": trip_id, "user_id": who, "role": role, "display_name": self._name(who),
+                                                "joined_at": time.strftime("%Y-%m-%dT%H:%M:%S") + f".{len(self.db['trip_members']):06d}Z"})
+        if fn == "create_trip_invite":
+            trip = args["p_trip"]
+            if not self._is_owner(uid, trip):
+                return deny("only the trip owner can invite")
+            ensure_member(trip, uid, "owner")
+            if args.get("p_fresh"):
+                for i in self.db["trip_invites"]:
+                    if i["trip_id"] == trip:
+                        i["revoked"] = True
+            inv = next((i for i in self.db["trip_invites"] if i["trip_id"] == trip and not i.get("revoked")), None)
+            if not inv:
+                inv = {"token": uuid.uuid4().hex + uuid.uuid4().hex, "trip_id": trip, "created_by": uid}
+                self.db["trip_invites"].append(inv)
+            return self._json(route, 200, inv["token"])
+        if fn == "trip_invite_preview":
+            inv = active(args["p_token"])
+            if not inv:
+                return self._json(route, 200, [])
+            t = next(t for t in self.db["trips"] if t["id"] == inv["trip_id"])
+            return self._json(route, 200, [{"trip_id": t["id"], "trip_name": t["name"], "start_date": t.get("start_date"), "end_date": t.get("end_date"),
+                                            "owner_name": self._name(t["owner_id"]), "already_member": self.can_edit(uid, t["id"])}])
+        if fn == "accept_trip_invite":
+            inv = active(args["p_token"])
+            if not inv:
+                return self._json(route, 404, {"code": "P0002", "message": "邀請連結無效或已過期"})
+            t = next(t for t in self.db["trips"] if t["id"] == inv["trip_id"])
+            ensure_member(t["id"], t["owner_id"], "owner")
+            if uid != t["owner_id"]:
+                ensure_member(t["id"], uid, "editor")
+            return self._json(route, 200, t["id"])
+        return self._json(route, 404, {"code": "PGRST202", "message": f"function {fn} not found"})
+
     def _rest(self, route, req, table, query):
+        if table.startswith("rpc/"):
+            return self._rpc(route, req, table[4:])
         if table not in OWNER:
             return self._json(route, 404, {"message": f"table {table} not mocked"})
         uid = self._uid(req)
@@ -153,6 +223,8 @@ class MockSupabase:
             upsert = "resolution=merge-duplicates" in prefer
             conflict = (query.get("on_conflict", [""])[0].split(",") if query.get("on_conflict") else None) or PK.get(table, ["id"])
             out = []
+            if table in ("trip_members", "trip_invites"):
+                return self._json(route, 403, {"code": "42501", "message": "permission denied"})
             for row in rows:
                 if row.get(owner) != uid:
                     return self._json(route, 403, {"code": "42501", "message": f'new row violates row-level security policy for table "{table}"'})
@@ -163,7 +235,7 @@ class MockSupabase:
                 if existing and not upsert:
                     return self._json(route, 409, {"code": "23505", "message": "duplicate key"})
                 if existing:
-                    if existing.get(owner) != uid:
+                    if existing.get(owner) != uid and not (table in TRIP_SCOPED and self.can_edit(uid, existing.get("trip_id"))):
                         return self._json(route, 403, {"code": "42501", "message": "row-level security"})
                     existing.update(row)
                     out.append(existing)
@@ -178,7 +250,10 @@ class MockSupabase:
         if method == "PATCH":
             patch = json.loads(req.post_data or "{}")
             rows = [r for r in self._visible(table, uid) if self._match(r, filters)]
+            keep = KEEP_CREATOR.get(table)
             for r in rows:
+                if keep and keep in patch and patch[keep] != r.get(keep):
+                    return self._json(route, 403, {"code": "42501", "message": f"cannot change {keep}"})
                 candidate = {**r, **patch}
                 err = self._check_refs(table, candidate, uid)
                 if err:
@@ -189,6 +264,10 @@ class MockSupabase:
 
         if method == "DELETE":
             rows = [r for r in self._visible(table, uid) if self._match(r, filters)]
+            if table == "trips":
+                rows = [r for r in rows if r["owner_id"] == uid]
+            if table == "trip_members":
+                rows = [r for r in rows if r["role"] != "owner" and (r["user_id"] == uid or self._is_owner(uid, r["trip_id"]))]
             for r in rows:
                 self._delete(table, r)
             return self._respond(route, rows, wants_object)
@@ -197,7 +276,7 @@ class MockSupabase:
     def _check_refs(self, table, row, uid):
         """Mirror the integration migration's cross-ownership checks."""
         def own_trip(tid):
-            return any(t["id"] == tid and t["owner_id"] == uid for t in self.db["trips"])
+            return self.can_edit(uid, tid)
         if "trip_id" in row and table != "trips" and not own_trip(row["trip_id"]):
             return "trip not owned"
         if table == "trip_expenses" and row.get("shopping_item_id"):
@@ -236,6 +315,14 @@ class MockSupabase:
                                            "details": f"The result contains {len(rows)} rows", "hint": None})
         return self._json(route, status, rows)
 
+    def _shared_file(self, uid, bucket, path):
+        if bucket == "trip-covers":
+            return any(c["storage_path"] == path and self.can_edit(uid, c["trip_id"]) for c in self.db["trip_covers"])
+        if bucket == "shopping-item-photos":
+            parts = path.split("/")
+            return len(parts) > 2 and self.can_edit(uid, parts[1])
+        return False
+
     # ---------- storage ----------
     def _storage(self, route, req, path):
         uid = self._uid(req)
@@ -244,7 +331,7 @@ class MockSupabase:
             body = json.loads(req.post_data or "{}")
             out = []
             for p in body.get("paths", []):
-                ok = self.files.get((bucket, p)) == uid
+                ok = (bucket, p) in self.files and (self.files[(bucket, p)] == uid or self._shared_file(uid, bucket, p))
                 out.append({"path": p, "signedURL": f"/object/sign/{bucket}/{p}?token=t" if ok else None, "error": None if ok else "not found"})
             return self._json(route, 200, out)
         if path.startswith("object/sign/") and req.method == "GET":
@@ -261,7 +348,7 @@ class MockSupabase:
             body = json.loads(req.post_data or "{}")
             removed = []
             for p in body.get("prefixes", []):
-                if self.files.get((bucket, p)) == uid:
+                if (bucket, p) in self.files and (self.files[(bucket, p)] == uid or self._shared_file(uid, bucket, p)):
                     del self.files[(bucket, p)]
                     removed.append({"name": p})
             return self._json(route, 200, removed)
