@@ -100,16 +100,25 @@ def main():
                 ed().locator(f"input[name={name}]").fill(value)
             pick_range(2027, 3, 1, 5)
             expect(ed().get_by_text("4 晚 5 天")).to_be_visible()
+            bg = lambda sel: page.locator(sel).first.evaluate("e=>e.style.backgroundImage")
+            preview = bg("#coverCropImage")
+            assert "unsplash" in preview, preview
             ed().get_by_role("button", name="儲存").click()
             toast("已儲存旅行")
             expect(page.locator(".v4-tripcard h3")).to_have_text("沖繩五日遊")
+            # 編輯預覽、旅行卡片、首頁票根、旅行總覽都用同一張封面
+            assert bg(".v4-tripimage") == preview, (bg(".v4-tripimage"), preview)
             assert mock.db["trip_budgets"][0]["amount"] == 30000
             page.goto(BASE + "/")
             expect(page.locator(".ticket")).to_contain_text("沖繩五日遊")
+            assert bg(".ticket-photo") == preview
+            # 首頁不再重複「新增旅行」；建立旅行在「旅行」頁
+            assert page.get_by_role("button", name="＋ 新增旅行").count() == 0
             page.locator(".ticket").first.click()
             page.wait_for_url(re.compile(r"/trips/"))
             expect(page.locator(".pass")).to_contain_text("沖繩五日遊")
-        check("新增旅行，首頁出現數字票根，點票根進入旅行總覽", add_trip)
+            assert bg(".pass-cover") == preview
+        check("新增旅行（日曆選日期）；預覽、卡片、票根、總覽封面一致；首頁不重複新增旅行", add_trip)
         trip_id = lambda: mock.db["trips"][0]["id"]
 
         def collect_to_trip():

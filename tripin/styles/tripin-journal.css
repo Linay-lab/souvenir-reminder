@@ -179,3 +179,18 @@
 .tripin-root .drp-day.edge { background: #3F6A5D; color: #fff; border-radius: 12px; font-weight: 700; }
 .tripin-root .drp-day.today:not(.edge) { text-decoration: underline; text-underline-offset: 4px; color: #A0603A; }
 .tripin-root .drp-foot { display: flex; justify-content: space-between; margin-top: 10px; }
+
+/* 封面在編輯預覽、旅行卡片、旅行總覽用同樣比例，手機上看到的裁切就會一致 */
+@media (max-width: 850px) {
+  .tripin-root .v4-tripimage, .tripin-root .pass-cover, .tripin-root .cover-crop-frame { height: auto !important; aspect-ratio: 16 / 9 !important; }
+  .tripin-root #coverCropImage { position: absolute; inset: 0; height: 100% !important; }
+  .tripin-root .cover-crop-frame { position: relative; }
+}
+
+@media (min-width: 851px) { .tripin-root .cover-crop-frame { aspect-ratio: 16 / 9 !important; max-width: 520px; } }
+/* 編輯預覽框改成旅點配色（原本是舊版藍色） */
+.tripin-root .cover-crop-shell { background: #F3F7F4 !important; border-color: #DCE8E1 !important; }
+.tripin-root .cover-crop-frame { border: 2px solid #8DB2A2 !important; background: #DCE8E1 !important; }
+.tripin-root #coverCropImage { background-color: #DCE8E1 !important; }
+.tripin-root .cover-quick-actions button { color: #3F6A5D !important; border-color: #8DB2A2 !important; }
+.tripin-root .cover-position-field small { color: #6F6656 !important; }

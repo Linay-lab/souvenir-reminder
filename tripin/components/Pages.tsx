@@ -1,9 +1,10 @@
 'use client';
-import {useRouter} from 'next/navigation';
+import {useEffect,useRef} from 'react';
+import {useRouter,useSearchParams} from 'next/navigation';
 import {CollectionCards} from './Library';
 import {useTripin} from './TripinShell';
 import {Data,type Trip} from '../lib/types';
-import {coverPos,coverZoom,tripPhoto} from '../lib/media';
+import {coverStyle,tripPhoto} from '../lib/media';
 
 const money=(v:number,c='TWD')=>`${c} ${Number(v||0).toLocaleString()}`;
 const today=()=>{const d=new Date();return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;};
@@ -17,22 +18,12 @@ export function tripStatus(t:Trip){
  return '旅行準備中';
 }
 
-function Stats({compact=false}:{compact?:boolean}){
- const {data}=useTripin();
- const products=data.items.filter(x=>x.origin==='shopping');
- return <div className={'statgrid'+(compact?' compact-stats':'')}>
-  <div className="stat">我的旅行<b>{data.trips.length}</b></div>
-  <div className="stat">收藏總數<b>{data.items.filter(x=>x.origin==='collection').length}</b></div>
-  <div className="stat">待購商品<b>{products.filter(x=>!x.bought).length}</b></div>
-  <div className="stat">已購商品<b>{products.filter(x=>x.bought).length}</b></div>
- </div>;
-}
 
 export function TripCard({trip:t}:{trip:Trip}){
  const {data,openTrip,removeTrip,photo}=useTripin(),router=useRouter();
  const items=data.items.filter(x=>x.origin==='shopping'&&x.trip===t.id),done=items.filter(x=>x.bought).length,pct=items.length?Math.round(done/items.length*100):0;
  return <article className="v4-tripcard">
-  <div className="v4-tripimage" style={{backgroundImage:`url('${tripPhoto(t)}')`,backgroundPosition:coverPos(t),backgroundSize:`${Math.round(coverZoom(t)*100)}% auto`}}>
+  <div className="v4-tripimage" style={coverStyle(t)}>
    <button className="cover-zoom" type="button" onClick={()=>photo(tripPhoto(t),t.name||'')} aria-label="放大旅行封面">⤢ 放大照片</button>
    <span className="v4-tag">{tripStatus(t)}</span>
   </div>
@@ -56,9 +47,8 @@ export function TripTicket({trip:t}:{trip:Trip}){
  const currency=t.currency||'TWD';
  const spent=data.expenses.filter(x=>x.trip===t.id&&(x.currency||'TWD')===currency).reduce((sum,x)=>sum+x.amount,0);
  const days=daysUntil(t.start),ended=Boolean(t.end&&t.end<today());
- const photo=Data.safeImage(t.cover);
  return <button type="button" className="ticket" onClick={()=>router.push('/trips/'+encodeURIComponent(t.id))} aria-label={`${t.name}，查看旅行總覽`}>
-  <span className="ticket-photo" style={photo?{backgroundImage:`url('${photo}')`}:undefined}/>
+  <span className="ticket-photo" style={coverStyle(t)}/>
   <span className="ticket-main">
    <b className="name">{t.name}</b>
    <span className="dates">{t.start||'日期未定'}{t.end?' — '+t.end:''}{t.city||t.country?` · ${[t.country,t.city].filter(Boolean).join(' ')}`:''}</span>
@@ -75,7 +65,7 @@ export function TripTicket({trip:t}:{trip:Trip}){
 }
 
 export function Home(){
- const {data,openItem,openTrip,photo}=useTripin(),router=useRouter();
+ const {data,openItem,photo}=useTripin(),router=useRouter();
  const collections=data.items.filter(x=>x.origin==='collection');
  const pending=data.items.filter(x=>x.origin==='shopping'&&!x.bought).length;
  const now=today();
@@ -85,13 +75,12 @@ export function Home(){
    <div><h1 style={{margin:0,fontSize:28}}>下一站去哪？</h1><div className="muted">每一站，都不錯過。</div></div>
    <div className="j-actions">
     <button className="btn primary" onClick={()=>openItem()}>♡ 快速收藏</button>
-    <button className="btn" onClick={()=>openTrip()}>＋ 新增旅行</button>
     <button className="btn" aria-label="個人中心" onClick={()=>router.push('/profile')}>我的</button>
    </div>
   </div>
-  <div className="j-section-title"><h2>我的旅行</h2><span className="muted" style={{fontSize:13}}>點票根看完整內容</span></div>
+  <div className="j-section-title"><h2>我的旅行</h2><button className="j-link" onClick={()=>router.push('/trips')}>管理旅行</button></div>
   {trips.length?<div className="ticket-list">{trips.map(t=><TripTicket key={t.id} trip={t}/>)}</div>
-   :<div className="empty">還沒有旅行。也可以先把喜歡的商品、景點收進收藏庫。<div className="actions" style={{justifyContent:'center'}}><button className="btn primary" onClick={()=>openTrip()}>＋ 新增旅行</button></div></div>}
+   :<div className="empty">還沒有旅行。到「旅行」建立第一趟，或先把喜歡的商品、景點收進收藏庫。<div className="actions" style={{justifyContent:'center'}}><button className="btn" onClick={()=>router.push('/trips?new=1')}>去建立旅行</button></div></div>}
   <div className="stamps" aria-label="統計">
    <div className="stamp"><b>{collections.length}</b>收藏</div>
    <div className="stamp warm"><b>{pending}</b>待購</div>
@@ -106,13 +95,16 @@ export function Home(){
 }
 
 export function Trips(){
- const {data,openTrip,openItem,tripFilter:filter,setTripFilter:setFilter}=useTripin();
+ const {data,openTrip,tripFilter:filter,setTripFilter:setFilter}=useTripin();
  const now=today();
+ const searchParams=useSearchParams(),router=useRouter(),askedNew=searchParams.get('new')==='1';
+ // 從首頁「去建立旅行」過來時，直接打開新增視窗
+ const opened=useRef(false);
+ useEffect(()=>{if(askedNew&&!opened.current){opened.current=true;router.replace('/trips');openTrip();}},[askedNew,router,openTrip]);
  const shown=data.trips.filter(t=>filter==='all'||(filter==='past'?(t.end&&t.end<now):(!t.end||t.end>=now)));
  return <>
   <div className="compact-hero"><div><span className="pill">TRIPIN · 我的旅行</span><h1>把喜歡的世界，慢慢收進來。</h1><p>記錄旅程、整理購物清單，也可以先收藏喜歡的景點與美食。</p></div>
-   <div className="compact-hero-actions"><button className="btn primary" onClick={()=>openTrip()}>＋ 新增旅行</button><button className="btn" onClick={()=>openItem()}>♡ 快速收藏</button></div></div>
-  <Stats compact/>
+   <div className="compact-hero-actions"><button className="btn primary" onClick={()=>openTrip()}>＋ 新增旅行</button></div></div>
   <div className="section row compact-heading"><div><h2>我的旅行</h2><p className="muted">選擇旅程，開始規劃你的下一站</p></div></div>
   <div className="v4-tabs"><button className={'btn '+(filter==='all'?'primary':'')} onClick={()=>setFilter('all')}>全部 ({data.trips.length})</button><button className={'btn '+(filter==='upcoming'?'primary':'')} onClick={()=>setFilter('upcoming')}>未結束</button><button className={'btn '+(filter==='past'?'primary':'')} onClick={()=>setFilter('past')}>已結束</button></div>
   <div className="v4-tripgrid">{shown.map(t=><TripCard key={t.id} trip={t}/>)}</div>
@@ -143,7 +135,7 @@ export function Overview({id}:{id:string}){
    <button className="btn" onClick={()=>openTrip(t)}>編輯旅行</button>
   </div>
   <article className="pass">
-   <div className="pass-cover" style={{backgroundImage:`url('${cover}')`,backgroundPosition:coverPos(t),backgroundSize:`${Math.round(coverZoom(t)*100)}% auto`}}>
+   <div className="pass-cover" style={coverStyle(t,cover)}>
     <button className="cover-zoom" type="button" onClick={()=>photo(cover,t.name||'')} aria-label="放大旅行封面">⤢ 放大照片</button>
    </div>
    <div className="pass-body">

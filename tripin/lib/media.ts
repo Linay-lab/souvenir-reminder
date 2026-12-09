@@ -1,7 +1,9 @@
 import type { Trip } from './types';
 export const clamp=(n:number,min:number,max:number)=>Math.max(min,Math.min(max,n));
 export function coverPos(t:Partial<Trip>){return `${clamp(Number(t.coverX??50)||0,0,100)}% ${clamp(Number(t.coverY??50)||0,0,100)}%`;}
-export function coverZoom(t:Partial<Trip>){return clamp(Number(t.coverZoom??1.35)||1.35,1,2.5);}
+export function coverZoom(t:Partial<Trip>){return clamp(Number(t.coverZoom??1.35)||1.35,1,3);}
+/** 同一張封面在每個頁面都用同一組設定：照片、位置、縮放 */
+export function coverStyle(t:Partial<Trip>,image=tripPhoto(t)){return {backgroundImage:`url('${image}')`,backgroundPosition:coverPos(t),backgroundSize:`${Math.round(coverZoom(t)*100)}% auto`};}
 export function tripPhoto(t:Partial<Trip>){
  if(t.cover&&(/^data:image\/(jpeg|png|webp);base64,/.test(t.cover)||/^https:\/\//.test(t.cover)))return t.cover;
  const place=((t.country||'')+' '+(t.city||'')+' '+(t.name||'')).toLowerCase();
