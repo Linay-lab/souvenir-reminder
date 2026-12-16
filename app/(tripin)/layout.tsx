@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import '@/tripin/styles/tripin.css';
 import '@/tripin/styles/tripin-cloud.css';
 import '@/tripin/styles/tripin-journal.css';
+import '@/tripin/styles/tripin-compact.css';
 import { TripinShell } from '@/tripin/components/TripinShell';
 
 export const metadata: Metadata = {

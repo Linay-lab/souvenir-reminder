@@ -1,0 +1,84 @@
+/* 精簡尺寸：文字、按鈕、卡片、間距都小一號，讓畫面更清爽。
+   載入順序在最後，只調整大小與間距，不改顏色。要回到原本大小，拿掉這個檔案即可。 */
+
+.tripin-root { font-size: 14px; }
+.tripin-root main#app { padding-top: 22px !important; }
+
+/* 頁面標題、區塊標題 */
+.tripin-root .top { margin-bottom: 12px !important; padding-bottom: 10px !important; }
+.tripin-root .top h1, .tripin-root .compact-hero h1 { font-size: 22px !important; line-height: 1.25; }
+.tripin-root .v4-homehero h1 { font-size: 24px !important; }
+.tripin-root .j-section-title { margin: 18px 0 8px !important; }
+.tripin-root .j-section-title h2, .tripin-root .section h2 { font-size: 16px !important; }
+.tripin-root .scope-group-head h2, .tripin-root .card h3, .tripin-root .v4-tripcard h3 { font-size: 15px !important; }
+.tripin-root p, .tripin-root .muted { line-height: 1.55; }
+
+/* 按鈕 */
+.tripin-root .btn { min-height: 36px !important; padding: 6px 13px !important; font-size: 13.5px !important; border-radius: 12px !important; }
+.tripin-root .j-actions .btn { min-height: 40px !important; padding: 8px 16px !important; }
+.tripin-root .actions { gap: 6px !important; }
+.tripin-root .shop-row .btn, .tripin-root .v4-tripcard .btn, .tripin-root .card .actions .btn, .tripin-root .scope-entry .btn { min-height: 30px !important; padding: 3px 10px !important; font-size: 12.5px !important; border-radius: 10px !important; }
+.tripin-root .pill, .tripin-root .tag { font-size: 11.5px !important; padding: 2px 8px !important; }
+
+/* 卡片與間距 */
+.tripin-root .card, .tripin-root .v3-panel, .tripin-root .j-card, .tripin-root .scopebar, .tripin-root .shop-summary, .tripin-root .gps-panel { padding: 14px !important; border-radius: 16px !important; }
+.tripin-root .grid, .tripin-root .j-cards { gap: 10px !important; }
+.tripin-root .scopebar { margin-bottom: 10px !important; }
+.tripin-root .scopebar select, .tripin-root input, .tripin-root select, .tripin-root textarea { font-size: 14px !important; }
+.tripin-root .scopebar select { min-height: 38px !important; }
+
+/* 首頁：票根、統計圓圈、最近收藏 */
+.tripin-root .ticket { border-radius: 16px !important; }
+.tripin-root .ticket-main { padding: 12px 14px !important; }
+.tripin-root .ticket-main .name { font-size: 16px !important; }
+.tripin-root .ticket-stub { min-width: 78px !important; padding: 8px 6px !important; }
+.tripin-root .ticket-stub b { font-size: 26px !important; }
+.tripin-root .stamps { gap: 8px !important; margin: 14px 0 !important; }
+.tripin-root .stamp { width: 66px !important; height: 66px !important; }
+.tripin-root .stamp b { font-size: 19px !important; }
+.tripin-root .stamp span, .tripin-root .stamp small { font-size: 11px !important; }
+.tripin-root .photo-card .ph { height: 72px !important; }
+.tripin-root .photo-card { padding: 5px !important; }
+
+/* 旅行頁頂部橫幅：手機上縮成一行標題 */
+.tripin-root .compact-hero { padding: 16px 18px !important; border-radius: 18px !important; margin-bottom: 14px !important; }
+
+/* 旅行總覽 */
+.tripin-root .pass-main { padding: 14px 16px !important; }
+.tripin-root .pass-main h1 { font-size: 21px !important; }
+.tripin-root .pass .ticket-stub b { font-size: 30px !important; }
+.tripin-root .j-card b { font-size: 21px !important; }
+.tripin-root .j-card { min-height: 0 !important; }
+
+/* 購物清單 */
+.tripin-root .shop-row { padding: 10px 0 !important; gap: 10px !important; }
+.tripin-root .shop-row .thumb { width: 42px !important; height: 42px !important; min-width: 42px !important; font-size: 22px !important; border-radius: 10px !important; }
+.tripin-root .shop-row b, .tripin-root .shop-row h3 { font-size: 14.5px !important; }
+.tripin-root .ring { width: 60px !important; height: 60px !important; }
+.tripin-root .gps-panel h2, .tripin-root .gps-panel h3 { font-size: 15px !important; }
+.tripin-root .gps-panel p, .tripin-root .gps-status { font-size: 12.5px !important; }
+
+/* 航班卡 */
+.tripin-root .flight-route b { font-size: 21px !important; }
+.tripin-root .flight-route span { font-size: 15px !important; }
+
+/* 側欄（電腦） */
+.tripin-root aside .brand { font-size: 24px !important; }
+.tripin-root aside nav button { font-size: 14px !important; min-height: 40px !important; padding: 8px 12px !important; }
+
+/* 回饋按鈕：小一點，不擋內容 */
+.tripin-root .feedback-fab { padding: 6px 11px !important; font-size: 12px !important; opacity: .92; }
+
+@media (max-width: 850px) {
+  .tripin-root main#app { padding: 14px 14px 104px !important; }
+  .tripin-root .top h1, .tripin-root .compact-hero h1 { font-size: 20px !important; }
+  .tripin-root .v4-homehero h1 { font-size: 22px !important; }
+  .tripin-root .compact-hero { padding: 12px 14px !important; }
+  .tripin-root .compact-hero p, .tripin-root .compact-hero .eyebrow, .tripin-root .compact-hero .pill { display: none !important; }
+  /* 手機底部選單矮一點 */
+  .tripin-root #bottom { height: 58px !important; }
+  .tripin-root #bottom button { font-size: 10.5px !important; gap: 2px !important; }
+  .tripin-root #bottom .nav-icon { width: 20px !important; height: 20px !important; }
+  /* 回饋按鈕縮成小圓鈕，放在底部選單上方 */
+  .tripin-root .feedback-fab { bottom: 78px !important; right: 10px !important; padding: 6px 10px !important; font-size: 11.5px !important; }
+}
