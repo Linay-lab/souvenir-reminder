@@ -218,3 +218,34 @@
 .tripin-root .flight-meta div { display: flex; flex-direction: column; }
 .tripin-root .flight-meta dt { font-size: 11px; color: #6F6656; }
 .tripin-root .flight-meta dd { margin: 0; font-size: 15px; font-weight: 500; }
+
+/* 開場畫面 */
+.tripin-root .welcome { position: fixed; inset: 0; z-index: 4000; display: flex; align-items: center; justify-content: center; padding: 20px;
+  background: radial-gradient(circle at 50% 30%, #FFFFFF 0, #EEF4F0 55%, #DCE8E1 100%); animation: welcome-in .35s ease-out; }
+.tripin-root .welcome-card { width: 100%; max-width: 380px; text-align: center; display: flex; flex-direction: column; align-items: center; gap: 10px; }
+.tripin-root .welcome-hello { margin: 0; font-size: 22px; color: #3F6A5D; }
+.tripin-root .welcome-stage { position: relative; width: 260px; height: 270px; display: flex; align-items: flex-end; justify-content: center; }
+.tripin-root .welcome-hero { border: 0; background: transparent; padding: 0; cursor: pointer; -webkit-tap-highlight-color: transparent; animation: welcome-breathe 3.2s ease-in-out infinite; transform-origin: 50% 100%; }
+.tripin-root .welcome-hero.hop { animation: welcome-hop .55s cubic-bezier(.3,1.6,.5,1), welcome-breathe 3.2s ease-in-out .55s infinite; }
+.tripin-root .welcome-hero:focus-visible { outline: 3px solid #8DB2A2; outline-offset: 6px; border-radius: 24px; }
+.tripin-root .welcome-photo { display: block; width: 200px; height: 200px; border-radius: 50%; background: #DCE8E1 center/cover no-repeat;
+  border: 6px solid #fff; box-shadow: 0 10px 24px rgba(60,80,70,.18), 0 0 0 3px #8DB2A2; margin-bottom: 14px; }
+.tripin-root .welcome-bubble { position: absolute; top: 0; left: 50%; transform: translateX(-50%); background: #fff; color: #3A3530; border-radius: 16px;
+  padding: 8px 14px; font-size: 15px; white-space: nowrap; box-shadow: 0 6px 16px rgba(60,80,70,.14); animation: welcome-pop .3s ease-out; z-index: 2; }
+.tripin-root .welcome-bubble::after { content: ''; position: absolute; left: 50%; bottom: -7px; margin-left: -7px; border: 7px solid transparent; border-top-color: #fff; border-bottom: 0; }
+.tripin-root .welcome-bit { position: absolute; left: 50%; top: 45%; font-size: 22px; color: #C9785B; pointer-events: none; animation: welcome-float 1.2s ease-out forwards; }
+.tripin-root .welcome-count { margin: 4px 0 0; font-size: 16px; color: #3A3530; }
+.tripin-root .welcome-tip { margin: 0; font-size: 13px; }
+.tripin-root .welcome-enter { min-width: 200px; height: 50px; font-size: 16px; margin-top: 6px; }
+.tripin-root .welcome-tools { display: flex; gap: 16px; justify-content: center; }
+.tripin-root .welcome-settings-row { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; margin: 10px 0; }
+.tripin-root .welcome-thumb { width: 88px; height: 88px; display: flex; align-items: center; justify-content: center; }
+.tripin-root .welcome-thumb svg { width: 88px; height: auto; }
+.tripin-root .welcome-thumb .welcome-photo { width: 80px; height: 80px; border-width: 3px; margin: 0; }
+.tripin-root .welcome-toggle { display: flex; align-items: center; gap: 8px; font-size: 14px; }
+@keyframes welcome-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes welcome-breathe { 0%,100% { transform: scale(1,1); } 50% { transform: scale(1.02,.98); } }
+@keyframes welcome-hop { 0% { transform: translateY(0) scale(1.05,.92); } 40% { transform: translateY(-34px) scale(.95,1.06) rotate(-4deg); } 70% { transform: translateY(0) scale(1.06,.92); } 100% { transform: translateY(0) scale(1,1); } }
+@keyframes welcome-pop { from { opacity: 0; transform: translate(-50%, 8px) scale(.9); } to { opacity: 1; transform: translate(-50%, 0) scale(1); } }
+@keyframes welcome-float { from { opacity: 1; transform: translate(0,0) scale(.7); } to { opacity: 0; transform: translate(var(--x), -150px) scale(1.2) rotate(20deg); } }
+@media (prefers-reduced-motion: reduce) { .tripin-root .welcome, .tripin-root .welcome-hero, .tripin-root .welcome-hero.hop, .tripin-root .welcome-bubble { animation: none !important; } .tripin-root .welcome-bit { display: none; } }

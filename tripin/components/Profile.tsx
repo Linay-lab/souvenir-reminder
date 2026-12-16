@@ -4,6 +4,7 @@ import {useEffect,useRef,useState,type ChangeEvent} from 'react';
 import Link from 'next/link';
 import {useTripin} from './TripinShell';
 import {RADII} from './GpsReminder';
+import {WelcomeSettings} from './Welcome';
 
 const maxBackupBytes=10*1024*1024;
 
@@ -53,6 +54,7 @@ export function Profile(){
           <button className="btn" onClick={()=>void signOut()}>登出</button>
         </div>
       </section>
+      <WelcomeSettings/>
       <section className="v3-panel">
         <h2>帳號與設定</h2>
         <div className="v4-setting">👤 帳號 <span>{user.email}</span></div>

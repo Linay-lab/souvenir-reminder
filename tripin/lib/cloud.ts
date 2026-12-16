@@ -421,6 +421,21 @@ export function createCloudRepository(db: SupabaseClient, userId: string) {
     return count;
   }
 
+  // ---------- welcome screen photo: one file in the user's own folder, no table needed ----------
+  const welcomePath = `${userId}/welcome.jpg`;
+  async function welcomePhoto(): Promise<string | null> {
+    return (await sign(BUCKET.cover, [welcomePath])).get(welcomePath) || null;
+  }
+  async function setWelcomePhoto(dataUrl: string) {
+    await removeFiles(BUCKET.cover, [welcomePath]);
+    await upload(BUCKET.cover, welcomePath, dataUrl);
+    return welcomePhoto();
+  }
+  async function clearWelcomePhoto() {
+    const { error } = await db.storage.from(BUCKET.cover).remove([welcomePath]);
+    if (error) throw new CloudError(`移除照片失敗：${error.message}`);
+  }
+
   // ---------- sharing ----------
   function sharingError(error: { code?: string; message?: string }, action: string): never {
     if (error.code === 'PGRST202' || error.code === '42883' || error.code === 'PGRST205') throw new CloudError('共享功能還沒有在資料庫啟用。');
@@ -448,7 +463,7 @@ export function createCloudRepository(db: SupabaseClient, userId: string) {
   }
 
   return {
-    inviteLink, previewInvite, acceptInvite, removeMember,
+    inviteLink, previewInvite, acceptInvite, removeMember, welcomePhoto, setWelcomePhoto, clearWelcomePhoto,
     load, saveTrip, removeTrip, saveItem, toggleItem, removeItem, savePlan, removePlan, reorderPlans,
     saveExpense, removeExpense, saveInfo, removeInfo, savePlace, removePlace, savePreferences, importBackup,
   };

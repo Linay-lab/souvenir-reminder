@@ -15,6 +15,8 @@ import {Data,type Expense,type Info,type Item,type LocalData,type Plan,type Shop
 import {ItemEditor} from './ItemEditor';
 import {TripEditor} from './TripEditor';
 import {GpsProvider} from './GpsReminder';
+import {WelcomeSplash} from './Welcome';
+import {compress} from '../lib/media';
 
 type NavPage='home'|'trips'|'library'|'shopping'|'plans'|'wallet'|'info'|'profile';
 const navs:[NavPage,string,string][]=[['home','首頁','首頁'],['trips','我的旅行','旅行'],['library','收藏庫','收藏'],['shopping','購物清單','購物'],['plans','行程規劃','行程'],['wallet','旅行錢包','錢包'],['info','旅行資訊','資訊'],['profile','個人中心','我的']];
@@ -43,6 +45,8 @@ type ContextValue={
  exportBackup:()=>string;importBackup:(text:string)=>Promise<boolean>;
  /** 共享：取得邀請連結（fresh 會讓舊連結失效）、移除旅伴或自己離開 */
  inviteLink:(tripId:string,fresh?:boolean)=>Promise<string|null>;removeMember:(tripId:string,memberId:string,name:string)=>Promise<void>;leaveTrip:(tripId:string)=>Promise<void>;
+ /** 開場畫面的照片（沒設定時為 null，顯示小旅行箱） */
+ welcome:string|null;changeWelcomePhoto:(file:File)=>Promise<void>;resetWelcomePhoto:()=>Promise<void>;
  tripFilter:string;setTripFilter:(filter:string)=>void;
  notify:(text:string,error?:boolean)=>void;
  photo:(url:string,title:string)=>void;
@@ -58,6 +62,7 @@ export function TripinShell({children}:{children:React.ReactNode}){
  const [user,setUser]=useState<{id:string;email:string}|null>(null);
  const [data,setData]=useState<LocalData|null>(null),[loadError,setLoadError]=useState('');
  const [toast,setToast]=useState<{text:string;error?:boolean}|null>(null);
+ const [welcome,setWelcome]=useState<string|null>(null);
  const [editorState,setEditorState]=useState<({trip?:Trip;kind:'trip'}|{item?:Item;defaultTrip?:string;kind:'item'})&{path:string}|null>(null),[lightbox,setLightbox]=useState<{url:string;title:string}|null>(null);
  // 可變的工作階段狀態（目前帳號的資料存取與請求世代），只在事件處理與 effect 中讀寫，不參與畫面渲染
  const session=useRef({repo:null as CloudRepository|null,generation:0,userId:undefined as string|null|undefined,photoFocus:null as HTMLElement|null}).current;
@@ -80,7 +85,8 @@ export function TripinShell({children}:{children:React.ReactNode}){
    if(id===session.userId)return;
    session.generation+=1;session.userId=id;setData(null);setEditorState(null);setLightbox(null);
    if(!id){session.repo=null;setUser(null);router.replace('/login?next='+encodeURIComponent(window.location.pathname+window.location.search));return;}
-   session.repo=createCloudRepository(db,id);setUser({id,email});void load();
+   session.repo=createCloudRepository(db,id);setUser({id,email});setWelcome(null);void load();
+   const gen=session.generation;void session.repo.welcomePhoto().then(url=>{if(gen===session.generation)setWelcome(url);}).catch(()=>{});
   }
   db.auth.getUser().then(({data:{user:u}})=>adopt(u?.id??null,u?.email??''));
   const {data:sub}=db.auth.onAuthStateChange((_event,session)=>adopt(session?.user.id??null,session?.user.email??''));
@@ -130,6 +136,12 @@ export function TripinShell({children}:{children:React.ReactNode}){
   savePlace:(place,editing)=>run(r=>r.savePlace(place,editing),editing?'已更新店家':'已新增店家'),
   removePlace:id=>confirmRun('確定刪除這家店？商品與這家店的提醒連結會一併移除。',r=>r.removePlace(id),'已刪除店家')(),
   savePreferences:prefs=>run(r=>r.savePreferences(prefs),'已儲存提醒設定'),
+  welcome,
+  changeWelcomePhoto:async file=>{const r=session.repo;if(!r)return;
+   try{setWelcome(await r.setWelcomePhoto(await compress(file)));notify('已換成你的照片');}
+   catch(error){notify(error instanceof Error&&!(error instanceof CloudError)?error.message:message(error),true);}},
+  resetWelcomePhoto:async()=>{const r=session.repo;if(!r)return;
+   try{await r.clearWelcomePhoto();setWelcome(null);notify('已用回小旅行箱');}catch(error){notify(message(error),true);}},
   inviteLink:async(tripId,fresh=false)=>{const r=session.repo;if(!r)return null;
    try{const token=await r.inviteLink(tripId,fresh);await load();if(fresh)notify('已產生新連結，舊連結已失效');return `${window.location.origin}/join/${token}`;}
    catch(error){notify(message(error),true);return null;}},
@@ -149,7 +161,7 @@ export function TripinShell({children}:{children:React.ReactNode}){
 
  return <div className="tripin-root">
   <aside><div className="brand">旅點<small>每一站，都不錯過。 · Beta</small></div><nav id="nav">{navs.map(n=>navButton(n))}</nav><div className="notice">Beta 測試版<br/>資料同步在你的帳號，換裝置登入也看得到。</div>{user&&<button className="beta-logout" onClick={()=>void signOut()}>↪ 登出</button>}</aside>
-  <main id="app">{!value?<div className="notice" role="status">{user?'正在讀取雲端資料…':'正在確認登入狀態…'}</div>:<Context.Provider value={value}>{loadError&&<div className="notice" role="alert">{loadError} <button className="btn" onClick={()=>void load()}>重新讀取</button></div>}<GpsProvider key={user?.id}>{children}</GpsProvider></Context.Provider>}</main>
+  <main id="app">{!value?<div className="notice" role="status">{user?'正在讀取雲端資料…':'正在確認登入狀態…'}</div>:<Context.Provider value={value}>{loadError&&<div className="notice" role="alert">{loadError} <button className="btn" onClick={()=>void load()}>重新讀取</button></div>}<GpsProvider key={user?.id}>{children}</GpsProvider><WelcomeSplash/></Context.Provider>}</main>
   <div className="bottom" id="bottom">{[navs[0],navs[1],navs[2],navs[3],navs[4]].map(n=>navButton(n,true))}</div>
   <div id="overlay">{value&&editor?.kind==='trip'&&<TripEditor trip={editor.trip} onSave={value.saveTrip} onClose={()=>setEditor(null)}/>}
    {value&&editor?.kind==='item'&&<ItemEditor item={editor.item} defaultTrip={editor.defaultTrip} data={value.data} onSave={value.saveItem} onClose={()=>setEditor(null)}/>}

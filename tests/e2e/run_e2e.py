@@ -10,6 +10,7 @@ BASE = sys.argv[1] if len(sys.argv) > 1 else "http://localhost:3123"
 SHOTS = sys.argv[2] if len(sys.argv) > 2 else "/tmp/tripin-shots"
 os.makedirs(SHOTS, exist_ok=True)
 results = []
+SEEN = "try{sessionStorage.setItem('tripin-welcome-seen','1')}catch(e){}"
 
 
 def check(name, fn):
@@ -18,8 +19,10 @@ def check(name, fn):
         results.append((name, True, ""))
         print("PASS", name)
     except Exception as error:
-        results.append((name, False, str(error).splitlines()[0][:300]))
-        print("FAIL", name, "-", str(error).splitlines()[0][:300])
+        detail = (str(error).splitlines() or [repr(error)])[0][:300] or repr(error)
+        results.append((name, False, detail))
+        print("FAIL", name, "-", detail)
+        traceback.print_exc(limit=3)
 
 
 def main():
@@ -32,6 +35,7 @@ def main():
         ctx = browser.new_context(viewport={"width": 1280, "height": 900}, locale="zh-TW",
                                   geolocation={"latitude": 26.2149, "longitude": 127.6792}, permissions=["geolocation"])
         ctx.route(re.compile(r"https://example\.supabase\.co/.*"), mock.handle)
+        ctx.add_init_script(SEEN)  # the welcome screen has its own test below
         ctx.route(re.compile(r"https://(images\.unsplash\.com|cdn\.jsdelivr\.net)/.*"), lambda r: r.fulfill(status=204, body=""))
         page = ctx.new_page()
         errors = []
@@ -305,7 +309,7 @@ def main():
             path = "/tmp/tripin-local-backup.json"
             open(path, "w").write(json.dumps(local, ensure_ascii=False))
             page.goto(BASE + "/profile")
-            page.locator("input[type=file]").set_input_files(path)
+            page.locator("input[type=file][accept*=json]").set_input_files(path)
             toast("匯入完成")
             b = mock.users["b@test.tripin"]["id"]
             assert sum(1 for t in mock.db["trips"] if t["owner_id"] == b) == 1
@@ -316,6 +320,7 @@ def main():
         def mobile():
             m = browser.new_context(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True, locale="zh-TW")
             m.route(re.compile(r"https://example\.supabase\.co/.*"), mock.handle)
+            m.add_init_script(SEEN)
             m.route(re.compile(r"https://(images\.unsplash\.com|cdn\.jsdelivr\.net)/.*"), lambda r: r.fulfill(status=204, body=""))
             mp = m.new_page()
             mp.goto(BASE + "/login")
@@ -374,6 +379,7 @@ def main():
                 c = browser.new_context(viewport={"width": 390, "height": 844} if mobile else {"width": 1280, "height": 900},
                                         is_mobile=mobile, has_touch=mobile, locale="zh-TW")
                 c.route(re.compile(r"https://example\.supabase\.co/.*"), mock.handle)
+                c.add_init_script(SEEN)
                 c.route(re.compile(r"https://(images\.unsplash\.com|cdn\.jsdelivr\.net)/.*"), lambda r: r.fulfill(status=204, body=""))
                 pg = c.new_page(); pg.on("dialog", lambda d: d.accept()); pg.on("pageerror", lambda e: errors.append(str(e)))
                 return c, pg
@@ -428,6 +434,49 @@ def main():
             expect(pc.locator(".v4-tripcard")).to_have_count(0)
             ca.close(); cc.close()
         check("共享旅行：邀請連結→旅伴登入加入→一起編輯→建立者看到→移除旅伴", shared_trip)
+
+        def welcome():
+            """Opening the app shows 小旅 once per session; tap reacts; own photo can replace it; can be turned off."""
+            c = browser.new_context(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True, locale="zh-TW", reduced_motion="reduce")
+            c.route(re.compile(r"https://example\.supabase\.co/.*"), mock.handle)
+            c.route(re.compile(r"https://(images\.unsplash\.com|cdn\.jsdelivr\.net)/.*"), lambda r: r.fulfill(status=204, body=""))
+            w = c.new_page(); w.on("pageerror", lambda e: errors.append(str(e)))
+            w.goto(BASE + "/login"); w.fill("input[type=email]", "b@test.tripin"); w.fill("input[type=password]", "pass-b-123")
+            w.get_by_role("button", name="登機（登入）").click()
+            dialog = w.get_by_role("dialog", name=re.compile("歡迎回到旅點"))
+            expect(dialog).to_be_visible(timeout=15000)
+            expect(dialog.get_by_role("button", name="進入旅點")).to_be_focused()
+            hero = dialog.get_by_role("button", name="點一下小旅行箱")
+            hero.tap()
+            expect(dialog.locator(".welcome-bubble")).to_be_visible()
+            expect(dialog.locator(".welcome-bit").first).to_be_attached()
+            w.screenshot(path=f"{SHOTS}/welcome-mascot.png")
+            # 換成自己的照片
+            png = bytes.fromhex("89504e470d0a1a0a0000000d4948445200000001000000010806000000"
+                                "1f15c4890000000d49444154789c6360f8cfc0f01f0005fe02fea7d6"
+                                "a4bc0000000049454e44ae426082")
+            dialog.locator("input[type=file]").set_input_files({"name": "me.png", "mimeType": "image/png", "buffer": png})
+            expect(w.get_by_text("已換成你的照片")).to_be_visible(timeout=15000)
+            expect(dialog.get_by_role("button", name="點一下你的照片")).to_be_visible()
+            uid = mock.users["b@test.tripin"]["id"]
+            assert ("trip-covers", f"{uid}/welcome.jpg") in mock.files
+            w.screenshot(path=f"{SHOTS}/welcome-photo.png")
+            dialog.get_by_role("button", name="進入旅點").tap()
+            expect(dialog).to_have_count(0)
+            # 同一次打開只出現一次
+            w.goto(BASE + "/trips"); w.wait_for_timeout(800)
+            expect(w.locator(".welcome")).to_have_count(0)
+            # 在「我的」用回小旅行箱、關掉開場畫面
+            w.goto(BASE + "/profile")
+            box = w.locator(".welcome-settings")
+            box.get_by_role("button", name="用回小旅行箱").tap()
+            expect(w.get_by_text("已用回小旅行箱")).to_be_visible()
+            assert ("trip-covers", f"{uid}/welcome.jpg") not in mock.files
+            box.get_by_label("每次打開旅點時顯示").uncheck()
+            w2 = c.new_page(); w2.goto(BASE + "/"); w2.wait_for_timeout(1500)
+            expect(w2.locator(".welcome")).to_have_count(0)
+            c.close()
+        check("開場畫面：小旅點一下會說話、換成自己的照片、每次打開一次、可在我的關掉", welcome)
 
         check("沒有未處理的前端錯誤", lambda: (_ for _ in ()).throw(AssertionError("; ".join(errors[:3]))) if errors else None)
         browser.close()
