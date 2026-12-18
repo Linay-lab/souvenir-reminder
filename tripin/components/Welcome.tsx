@@ -5,6 +5,8 @@ import {useTripin} from './TripinShell';
 // 打開旅點時的開場畫面：可愛的行李箱「小旅」或自己的照片，點一下會跳、會說話。
 // 每次打開 App（每個瀏覽階段）出現一次；可在「我的」關掉或換照片。
 
+/** 開場的大字：每次打開隨機一句；也可以在開場畫面或「我的」改成自己的話 */
+export const TRAVEL_LINES=['出門玩啦！','走，去看看世界','行李收好，準備出發','今天也好想去旅行','下一站，去哪裡好呢？','把好吃的都吃一遍','說走就走吧','慢慢走，好好玩','記得多拍幾張照片','旅行是最好的充電','帶著好心情出發','世界很大，一起去逛逛'];
 const LINES=['下一站去哪裡？','伴手禮清單記得帶！','今天也要好好吃飯喔','行李箱還有空位嗎？','拍很多照片回來給我看','靠近想買的店，我會提醒你'];
 const BURST=['♥','✈','★','📍','🎁'];
 const seenKey='tripin-welcome-seen',offKey=(uid:string)=>`tripin-welcome-off:${uid}`;
@@ -28,7 +30,9 @@ export function WelcomeSplash(){
 }
 
 export function Welcome({onClose}:{onClose:()=>void}){
- const {data,welcome,changeWelcomePhoto,resetWelcomePhoto}=useTripin();
+ const {data,welcome,changeWelcomePhoto,resetWelcomePhoto,welcomeText,changeWelcomeText}=useTripin();
+ const [phrase]=useState(()=>TRAVEL_LINES[Math.floor(Math.random()*TRAVEL_LINES.length)]);
+ const [writing,setWriting]=useState(false),[draft,setDraft]=useState('');
  const [line,setLine]=useState(''),[hop,setHop]=useState(0),[bits,setBits]=useState<{id:number;x:number;c:string}[]>([]);
  const [look,setLook]=useState({x:0,y:0}),[busy,setBusy]=useState(false);
  const taps=useRef(0),box=useRef<HTMLDivElement>(null),file=useRef<HTMLInputElement>(null),enter=useRef<HTMLButtonElement>(null);
@@ -62,7 +66,17 @@ export function Welcome({onClose}:{onClose:()=>void}){
 
  return <div className="welcome" role="dialog" aria-modal="true" aria-labelledby="welcome-title" onPointerMove={follow}>
   <div className="welcome-card">
-   <p className="welcome-hello" id="welcome-title">{greeting()}，歡迎回到旅點</p>
+   <p className="welcome-hello">{greeting()}，歡迎回到旅點</p>
+   {writing?<form className="welcome-write" onSubmit={async event=>{event.preventDefault();if(await changeWelcomeText(draft))setWriting(false);}}>
+     <label className="sr-only" htmlFor="welcome-words">開場的話</label>
+     <input id="welcome-words" value={draft} maxLength={40} autoFocus placeholder="寫一句給自己的話，例如：出門玩啦！" onChange={event=>setDraft(event.target.value)}/>
+     <div className="welcome-write-actions">
+      <button type="submit" className="btn primary">儲存</button>
+      {welcomeText&&<button type="button" className="btn" onClick={async()=>{if(await changeWelcomeText(''))setWriting(false);}}>用隨機旅遊話語</button>}
+      <button type="button" className="btn" onClick={()=>setWriting(false)}>取消</button>
+     </div>
+    </form>
+   :<h2 className="welcome-words" id="welcome-title">{welcomeText||phrase}</h2>}
    <div className="welcome-stage" ref={box}>
     {line&&<div className="welcome-bubble" key={hop} role="status">{line}</div>}
     <button type="button" className={`welcome-hero${hop?' hop':''}`} key={`hero${hop}`} onClick={poke} aria-label={welcome?'點一下你的照片':'點一下小旅行箱'}>
@@ -74,7 +88,8 @@ export function Welcome({onClose}:{onClose:()=>void}){
    <p className="welcome-tip muted">{welcome?'點照片和它打招呼':'點點看小旅行箱'}</p>
    <button ref={enter} type="button" className="btn primary welcome-enter" onClick={onClose}>進入旅點</button>
    <div className="welcome-tools">
-    <button type="button" className="j-link" disabled={busy} onClick={()=>file.current?.click()}>{busy?'上傳中…':welcome?'📷 換一張照片':'📷 換成我的照片'}</button>
+    <button type="button" className="j-link" onClick={()=>{setDraft(welcomeText);setWriting(true);}}>✏️ 改成我的話</button>
+    <button type="button" className="j-link" disabled={busy} onClick={()=>file.current?.click()}>{busy?'上傳中…':welcome?'📷 換照片':'📷 換成我的照片'}</button>
     {welcome&&<button type="button" className="j-link" disabled={busy} onClick={async()=>{setBusy(true);await resetWelcomePhoto();setBusy(false);}}>用回小旅行箱</button>}
     <input ref={file} type="file" accept="image/jpeg,image/png,image/webp" hidden onChange={pick}/>
    </div>
@@ -107,12 +122,13 @@ function Mascot({look}:{look:{x:number;y:number}}){
 
 /** 「我的」頁面裡的設定 */
 export function WelcomeSettings(){
- const {user,welcome,changeWelcomePhoto,resetWelcomePhoto}=useTripin();
+ const {user,welcome,changeWelcomePhoto,resetWelcomePhoto,welcomeText,changeWelcomeText}=useTripin();
+ const [words,setWords]=useState(welcomeText);
  const [on,setOn]=useState(()=>welcomeEnabled(user.id)),[preview,setPreview]=useState(false),[busy,setBusy]=useState(false);
  const file=useRef<HTMLInputElement>(null);
  return <section className="card welcome-settings">
   <h2>開場畫面</h2>
-  <p className="muted">打開旅點時先看到{welcome?'你的照片':'小旅行箱'}，點一下會跟你打招呼。</p>
+  <p className="muted">打開旅點時先看到{welcome?'你的照片':'小旅行箱'}和一句{welcomeText?`「${welcomeText}」`:'隨機的旅遊話語'}，點圖案會跟你打招呼。</p>
   <div className="welcome-settings-row">
    <span className="welcome-thumb">{welcome?<span className="welcome-photo" style={{backgroundImage:`url('${welcome}')`}}/>:<Mascot look={{x:0,y:0}}/>}</span>
    <div className="actions" style={{margin:0}}>
@@ -122,6 +138,13 @@ export function WelcomeSettings(){
    </div>
    <input ref={file} type="file" accept="image/jpeg,image/png,image/webp" hidden onChange={async event=>{const f=event.currentTarget.files?.[0];event.currentTarget.value='';if(!f)return;setBusy(true);await changeWelcomePhoto(f);setBusy(false);}}/>
   </div>
+  <form className="welcome-words-setting" onSubmit={event=>{event.preventDefault();void changeWelcomeText(words);}}>
+   <label className="field">開場的話<input value={words} maxLength={40} placeholder="留空＝每次隨機一句旅遊話語（例如：出門玩啦！）" onChange={event=>setWords(event.target.value)}/></label>
+   <div className="actions" style={{margin:0}}>
+    <button type="submit" className="btn">儲存文字</button>
+    {welcomeText&&<button type="button" className="btn" onClick={()=>{setWords('');void changeWelcomeText('');}}>用隨機旅遊話語</button>}
+   </div>
+  </form>
   <label className="welcome-toggle"><input type="checkbox" checked={on} onChange={event=>{setOn(event.target.checked);setWelcomeEnabled(user.id,event.target.checked);}}/> 每次打開旅點時顯示</label>
   {preview&&<Welcome onClose={()=>setPreview(false)}/>}
  </section>;

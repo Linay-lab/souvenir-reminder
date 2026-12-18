@@ -443,8 +443,18 @@ def main():
             w = c.new_page(); w.on("pageerror", lambda e: errors.append(f"{e} @ {w.url}"[:400]))
             w.goto(BASE + "/login"); w.fill("input[type=email]", "b@test.tripin"); w.fill("input[type=password]", "pass-b-123")
             w.get_by_role("button", name="登機（登入）").click()
-            dialog = w.get_by_role("dialog", name=re.compile("歡迎回到旅點"))
+            dialog = w.locator(".welcome[role=dialog]")
             expect(dialog).to_be_visible(timeout=15000)
+            expect(dialog).to_contain_text("歡迎回到旅點")
+            phrases = ["出門玩啦！", "走，去看看世界", "行李收好，準備出發", "今天也好想去旅行", "下一站，去哪裡好呢？", "把好吃的都吃一遍",
+                       "說走就走吧", "慢慢走，好好玩", "記得多拍幾張照片", "旅行是最好的充電", "帶著好心情出發", "世界很大，一起去逛逛"]
+            assert dialog.locator(".welcome-words").inner_text() in phrases
+            # 改成自己的話，存在帳號資料（換裝置也一樣）
+            dialog.get_by_role("button", name="✏️ 改成我的話").tap()
+            dialog.get_by_label("開場的話").fill("福岡等我！")
+            dialog.get_by_role("button", name="儲存").tap()
+            expect(dialog.locator(".welcome-words")).to_have_text("福岡等我！")
+            assert mock.users["b@test.tripin"]["meta"].get("welcome_text") == "福岡等我！"
             expect(dialog.get_by_role("button", name="進入旅點")).to_be_focused()
             hero = dialog.get_by_role("button", name="點一下小旅行箱")
             hero.tap()
@@ -472,11 +482,15 @@ def main():
             box.get_by_role("button", name="用回小旅行箱").tap()
             expect(w.get_by_text("已用回小旅行箱")).to_be_visible()
             assert ("trip-covers", f"{uid}/welcome.jpg") not in mock.files
+            expect(box.get_by_label("開場的話")).to_have_value("福岡等我！")
+            box.get_by_role("button", name="用隨機旅遊話語").tap()
+            expect(w.get_by_text("已改回隨機旅遊話語")).to_be_visible()
+            assert mock.users["b@test.tripin"]["meta"].get("welcome_text") == ""
             box.get_by_label("每次打開旅點時顯示").uncheck()
             w2 = c.new_page(); w2.goto(BASE + "/"); w2.wait_for_timeout(1500)
             expect(w2.locator(".welcome")).to_have_count(0)
             c.close()
-        check("開場畫面：小旅點一下會說話、換成自己的照片、每次打開一次、可在我的關掉", welcome)
+        check("開場畫面：隨機旅遊話語／自己的話、小旅會說話、換成自己的照片、每次打開一次、可在我的關掉", welcome)
 
         check("沒有未處理的前端錯誤", lambda: (_ for _ in ()).throw(AssertionError("; ".join(errors[:3]))) if errors else None)
         browser.close()

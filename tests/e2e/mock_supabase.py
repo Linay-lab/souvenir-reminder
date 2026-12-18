@@ -37,7 +37,7 @@ class MockSupabase:
         self.google_enabled = False  # mirrors Supabase Auth → Providers → Google
 
     def add_user(self, email, password):
-        self.users[email] = {"id": str(uuid.uuid4()), "password": password}
+        self.users[email] = {"id": str(uuid.uuid4()), "password": password, "meta": {}}
         return self.users[email]["id"]
 
     # ---------- helpers ----------
@@ -54,7 +54,7 @@ class MockSupabase:
         token = "tok-" + uuid.uuid4().hex
         self.tokens[token] = user["id"]
         u = {"id": user["id"], "aud": "authenticated", "role": "authenticated", "email": email,
-             "app_metadata": {}, "user_metadata": {}, "created_at": "2026-01-01T00:00:00Z"}
+             "app_metadata": {}, "user_metadata": dict(user.get("meta", {})), "created_at": "2026-01-01T00:00:00Z"}
         return {"access_token": token, "token_type": "bearer", "expires_in": 3600,
                 "expires_at": int(time.time()) + 3600, "refresh_token": "r-" + token, "user": u}
 
@@ -96,8 +96,10 @@ class MockSupabase:
             email = next((e for e, u in self.users.items() if u["id"] == uid), None)
             if not email:
                 return self._json(route, 401, {"msg": "invalid JWT"})
+            if req.method == "PUT":  # supabase.auth.updateUser({ data }) merges into user_metadata
+                self.users[email].setdefault("meta", {}).update(json.loads(req.post_data or "{}").get("data") or {})
             return self._json(route, 200, {"id": uid, "aud": "authenticated", "role": "authenticated", "email": email,
-                                           "app_metadata": {}, "user_metadata": {}})
+                                           "app_metadata": {}, "user_metadata": dict(self.users[email].get("meta", {}))})
         if path == "/auth/v1/logout":
             self.tokens.pop(req.headers.get("authorization", "").replace("Bearer ", ""), None)
             return route.fulfill(status=204, body="")

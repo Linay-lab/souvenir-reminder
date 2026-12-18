@@ -47,6 +47,8 @@ type ContextValue={
  inviteLink:(tripId:string,fresh?:boolean)=>Promise<string|null>;removeMember:(tripId:string,memberId:string,name:string)=>Promise<void>;leaveTrip:(tripId:string)=>Promise<void>;
  /** 開場畫面的照片（沒設定時為 null，顯示小旅行箱） */
  welcome:string|null;changeWelcomePhoto:(file:File)=>Promise<void>;resetWelcomePhoto:()=>Promise<void>;
+ /** 開場畫面自己的話（空字串＝隨機旅遊話語），存在帳號資料裡，換裝置也一樣 */
+ welcomeText:string;changeWelcomeText:(text:string)=>Promise<boolean>;
  tripFilter:string;setTripFilter:(filter:string)=>void;
  notify:(text:string,error?:boolean)=>void;
  photo:(url:string,title:string)=>void;
@@ -63,9 +65,10 @@ export function TripinShell({children}:{children:React.ReactNode}){
  const [data,setData]=useState<LocalData|null>(null),[loadError,setLoadError]=useState('');
  const [toast,setToast]=useState<{text:string;error?:boolean}|null>(null);
  const [welcome,setWelcome]=useState<string|null>(null);
+ const [welcomeText,setWelcomeText]=useState('');
  const [editorState,setEditorState]=useState<({trip?:Trip;kind:'trip'}|{item?:Item;defaultTrip?:string;kind:'item'})&{path:string}|null>(null),[lightbox,setLightbox]=useState<{url:string;title:string}|null>(null);
  // 可變的工作階段狀態（目前帳號的資料存取與請求世代），只在事件處理與 effect 中讀寫，不參與畫面渲染
- const session=useRef({repo:null as CloudRepository|null,generation:0,userId:undefined as string|null|undefined,photoFocus:null as HTMLElement|null}).current;
+ const session=useRef({repo:null as CloudRepository|null,db:null as ReturnType<typeof createClient>|null,generation:0,userId:undefined as string|null|undefined,photoFocus:null as HTMLElement|null}).current;
  // 換頁時自動關閉編輯視窗：只顯示在開啟它的那一頁
  const editor=editorState&&editorState.path===path?editorState:null;
  const setEditor=(next:{trip?:Trip;kind:'trip'}|{item?:Item;defaultTrip?:string;kind:'item'}|null)=>setEditorState(next?{...next,path}:null);
@@ -80,16 +83,18 @@ export function TripinShell({children}:{children:React.ReactNode}){
  useEffect(()=>{
   const db=createClient();
   let alive=true;
-  function adopt(id:string|null,email:string){
+  session.db=db;
+  function adopt(id:string|null,email:string,words?:unknown){
    if(!alive)return;
+   if(typeof words==='string')setWelcomeText(words);
    if(id===session.userId)return;
    session.generation+=1;session.userId=id;setData(null);setEditorState(null);setLightbox(null);
    if(!id){session.repo=null;setUser(null);router.replace('/login?next='+encodeURIComponent(window.location.pathname+window.location.search));return;}
    session.repo=createCloudRepository(db,id);setUser({id,email});setWelcome(null);void load();
    const gen=session.generation;void session.repo.welcomePhoto().then(url=>{if(gen===session.generation)setWelcome(url);}).catch(()=>{});
   }
-  db.auth.getUser().then(({data:{user:u}})=>adopt(u?.id??null,u?.email??''));
-  const {data:sub}=db.auth.onAuthStateChange((_event,session)=>adopt(session?.user.id??null,session?.user.email??''));
+  db.auth.getUser().then(({data:{user:u}})=>adopt(u?.id??null,u?.email??'',u?.user_metadata?.welcome_text??''));
+  const {data:sub}=db.auth.onAuthStateChange((_event,session)=>adopt(session?.user.id??null,session?.user.email??'',session?.user.user_metadata?.welcome_text));
   return()=>{alive=false;sub.subscription.unsubscribe();};
  },[load,router]);
 
@@ -142,6 +147,12 @@ export function TripinShell({children}:{children:React.ReactNode}){
    catch(error){notify(error instanceof Error&&!(error instanceof CloudError)?error.message:message(error),true);}},
   resetWelcomePhoto:async()=>{const r=session.repo;if(!r)return;
    try{await r.clearWelcomePhoto();setWelcome(null);notify('已用回小旅行箱');}catch(error){notify(message(error),true);}},
+  welcomeText,
+  changeWelcomeText:async text=>{const db=session.db;if(!db)return false;
+   const words=text.trim().slice(0,40);
+   const {error}=await db.auth.updateUser({data:{welcome_text:words}});
+   if(error){notify(`儲存失敗：${error.message}`,true);return false;}
+   setWelcomeText(words);notify(words?'已改成你的話':'已改回隨機旅遊話語');return true;},
   inviteLink:async(tripId,fresh=false)=>{const r=session.repo;if(!r)return null;
    try{const token=await r.inviteLink(tripId,fresh);await load();if(fresh)notify('已產生新連結，舊連結已失效');return `${window.location.origin}/join/${token}`;}
    catch(error){notify(message(error),true);return null;}},
