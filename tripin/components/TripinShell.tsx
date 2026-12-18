@@ -166,8 +166,9 @@ export function TripinShell({children}:{children:React.ReactNode}){
   <div id="overlay">{value&&editor?.kind==='trip'&&<TripEditor trip={editor.trip} onSave={value.saveTrip} onClose={()=>setEditor(null)}/>}
    {value&&editor?.kind==='item'&&<ItemEditor item={editor.item} defaultTrip={editor.defaultTrip} data={value.data} onSave={value.saveItem} onClose={()=>setEditor(null)}/>}
   </div>
+  <div className="top-edge" aria-hidden="true"/>
   {toast&&<div className={'tripin-toast'+(toast.error?' error':'')} role={toast.error?'alert':'status'}>{toast.text}</div>}
-  {user&&<button type="button" className="feedback-fab" id="feedbackFab" onClick={()=>router.push('/feedback')}>✎ 隨時回饋</button>}
+  {user&&<button type="button" className={'feedback-fab'+(path==='/'||path==='/profile'?'':' elsewhere')} id="feedbackFab" aria-label="隨時回饋" onClick={()=>router.push('/feedback')}>✎<span className="fab-label"> 隨時回饋</span></button>}
   {lightbox&&<div id="photoLightbox" className="photo-lightbox" onClick={event=>{if(event.target===event.currentTarget)setLightbox(null);}}><div className="photo-lightbox-inner" role="dialog" aria-modal="true" aria-label="放大照片"><button ref={photoButton} id="photoClose" type="button" onClick={()=>setLightbox(null)} aria-label="關閉放大照片">✕</button><img id="photoLarge" src={lightbox.url} alt={lightbox.title}/><div id="photoCaption">{lightbox.title}</div></div></div>}
  </div>;
 }

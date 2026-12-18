@@ -7,6 +7,7 @@ import {Data,type Trip} from '../lib/types';
 import {coverStyle,tripPhoto} from '../lib/media';
 import {ShareButton} from './SharePanel';
 import {infoText} from '../lib/flight';
+import {dateRange,slash} from '../lib/dates';
 
 const money=(v:number,c='TWD')=>`${c} ${Number(v||0).toLocaleString()}`;
 const today=()=>{const d=new Date();return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;};
@@ -31,7 +32,7 @@ export function TripCard({trip:t}:{trip:Trip}){
   </div>
   <div className="v4-tripbody">
    <span className="pill">{t.country||'旅行'}{t.city?' · '+t.city:''}</span>{sharedLabel(t)&&<span className="pill shared">{sharedLabel(t)}</span>}<h3>{t.name}</h3>
-   <p className="muted">{t.start||'未定'} — {t.end||'未定'}</p>
+   <p className="muted">{dateRange(t.start,t.end)}</p>
    <div className="row"><span>購物進度 {done}/{items.length}</span><strong>{pct}%</strong></div>
    <div className="progress"><span style={{width:`${pct}%`}}/></div>
    <div className="actions"><button className="btn primary" onClick={()=>router.push('/trips/'+encodeURIComponent(t.id))}>進入旅行</button><button className="btn" onClick={()=>openTrip(t)}>編輯</button>{t.role==='editor'?<button className="btn danger" onClick={()=>void leaveTrip(t.id)}>離開</button>:<button className="btn danger" onClick={()=>void removeTrip(t.id)}>刪除</button>}</div>
@@ -60,11 +61,11 @@ export function TripTicket({trip:t}:{trip:Trip}){
   <span className="ticket-photo" style={coverStyle(t)}/>
   <span className="ticket-main">
    <b className="name">{t.name}{sharedLabel(t)&&<span className="ticket-shared">{sharedLabel(t)}</span>}</b>
-   <span className="dates">{t.start||'日期未定'}{t.end?' — '+t.end:''}{t.city||t.country?` · ${[t.country,t.city].filter(Boolean).join(' ')}`:''}</span>
+   <span className="dates">{dateRange(t.start,t.end)}{t.city||t.country?` · ${[t.country,t.city].filter(Boolean).join(' ')}`:''}</span>
    <span className="ticket-stats">
-    <span>購物<b>{done}/{items.length}</b></span>
+    <span>購物<b>{items.length?`${done}/${items.length}`:'—'}</b></span>
     <span>行程<b>{plans||'—'}</b></span>
-    <span>{t.budget?'預算剩':'預算'}<b className="money">{t.budget?(t.budget-spent).toLocaleString():'未設定'}</b></span>
+    <span>{t.budget?'預算剩':'預算'}<b className={t.budget?'money':''}>{t.budget?(t.budget-spent).toLocaleString():'—'}</b></span>
    </span>
   </span>
   <span className={'ticket-stub'+(ended?' done':days!==null&&days>60?' later':'')}>
@@ -99,7 +100,7 @@ export function Home(){
   {collections.length?<div className="photo-grid">{[...collections].reverse().slice(0,8).map(item=>{const image=Data.safeImage(item.image);
    return <button type="button" className="photo-card" key={item.id} onClick={()=>image?photo(image,item.name||''):openItem(item)}>
     <span className="ph" style={image?{backgroundImage:`url('${image}')`}:undefined}>{image?'':item.type||'收藏'}</span><span>{item.name}</span></button>;})}</div>
-   :<div className="empty">看到喜歡的商品、餐廳或景點，按「快速收藏」先存起來。</div>}
+   :<div className="empty compact-empty">看到喜歡的商品、餐廳或景點，按上面的「快速收藏」先存起來。</div>}
  </>;
 }
 
@@ -151,7 +152,7 @@ export function Overview({id}:{id:string}){
     <div className="pass-main">
      <h1>{t.name}</h1>
      <div className="muted" style={{fontSize:14}}>{[t.country,t.city].filter(Boolean).join(' · ')||'目的地未填'}</div>
-     <div className="pass-meta"><div>出發<b>{t.start||'未定'}</b></div><div>回程<b>{t.end||'未定'}</b></div></div>
+     <div className="pass-meta"><div>出發<b>{slash(t.start)||'未定'}</b></div><div>回程<b>{slash(t.end)||'未定'}</b></div></div>
     </div>
     <div className={'ticket-stub'+(ended?' done':'')}>{ended?<><span>已結束</span><b style={{fontSize:24}}>✓</b></>:days!==null&&days>0?<><span>倒數</span><b>{days}</b><span>天</span></>:days!==null?<><span>旅行中</span><b style={{fontSize:26}}>GO</b></>:<><span>出發日</span><b style={{fontSize:20}}>未定</b></>}</div>
    </div>
@@ -164,13 +165,13 @@ export function Overview({id}:{id:string}){
   </div>
   {others.length>0&&<p className="muted" style={{fontSize:13}}>其他幣別支出（未換算）：{others.map(([c,v])=>money(v,c)).join('、')}</p>}
   <section className="j-panel">
-   <div className="j-section-title" style={{margin:0}}><h2>{focus?`${dayNumber&&dayNumber>0?`DAY ${dayNumber} · `:''}${focus} 行程`:'行程'}</h2><button className="j-link" onClick={()=>go('plans')}>全部行程</button></div>
+   <div className="j-section-title" style={{margin:'0 0 6px'}}><h2>{focus?`${dayNumber&&dayNumber>0?`DAY ${dayNumber} · `:''}${slash(focus)} 行程`:'行程'}</h2><button className="j-link" onClick={()=>go('plans')}>全部行程</button></div>
    {dayPlans.length?<ol className="timeline">{dayPlans.map(p=><li key={p.id}><b>{p.time||'未定'} {p.name}</b><small>{[p.transport,p.place].filter(Boolean).join(' · ')||'—'}</small></li>)}</ol>
     :<p className="muted">還沒有安排行程。</p>}
   </section>
   <section className="j-panel">
    <div className="j-section-title" style={{margin:0}}><h2>旅行資訊</h2><button className="j-link" onClick={()=>go('info')}>管理</button></div>
-   {info.length?info.slice(0,4).map(x=><div className="info-row" key={x.id}><span className={'tag'+(x.type==='住宿'?' warm':'')}>{x.type||'其他'}</span><span>{x.name}{infoText(x)?` · ${infoText(x)}`:''}</span></div>)
+   {info.length?info.slice(0,4).map(x=><div className="info-row" key={x.id}><span className={'tag'+(x.type==='住宿'?' warm':'')}>{x.type||'其他'}</span><span>{x.name}{infoText(x,x.name)?` · ${infoText(x,x.name)}`:''}</span></div>)
     :<p className="muted">航班、住宿、訂位都可以記在這裡。</p>}
   </section>
   {t.notes&&<section className="j-panel"><h2>備註</h2><p style={{whiteSpace:'pre-wrap'}}>{t.notes}</p></section>}

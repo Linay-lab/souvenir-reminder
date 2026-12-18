@@ -39,7 +39,7 @@ def main():
         ctx.route(re.compile(r"https://(images\.unsplash\.com|cdn\.jsdelivr\.net)/.*"), lambda r: r.fulfill(status=204, body=""))
         page = ctx.new_page()
         errors = []
-        page.on("pageerror", lambda e: errors.append(str(e)))
+        page.on("pageerror", lambda e: errors.append(f"{e} @ {page.url} :: {getattr(e, 'stack', '')}"[:400]))
         page.on("dialog", lambda d: d.accept())
         ed = lambda: page.locator("form#editor")
 
@@ -174,11 +174,11 @@ def main():
             ed().get_by_role("button", name="儲存").click()
             toast("已更新商品")
             assert len(mock.db["shopping_item_places"]) == 1
-            page.get_by_role("button", name="啟用定位提醒").click()
+            page.get_by_role("button", name="啟用", exact=True).click()
             expect(page.locator(".gps-global-alerts .gps-alert")).to_contain_text("護唇膏 × 3", timeout=15000)
             expect(page.locator(".gps-global-alerts .gps-alert")).to_contain_text("你附近有 1 項尚未購買的商品")
             page.screenshot(path=f"{SHOTS}/desktop-shopping-gps.png", full_page=True)
-            page.get_by_role("button", name="停止定位").click()
+            page.get_by_role("button", name="停止", exact=True).click()
         check("GPS：新增分店、商品連結分店、靠近時合併提醒", gps)
 
         def plans():
@@ -255,7 +255,7 @@ def main():
             page.screenshot(path=f"{SHOTS}/flight-card.png")
             # 總覽不會出現原始資料，而是一行摘要
             page.goto(BASE + "/trips/" + trip_id())
-            expect(page.locator(".info-row")).to_contain_text("BR112 · 3/1 08:30 · TPE → OKA 11:05")
+            expect(page.locator(".info-row")).to_contain_text("BR112 TPE→OKA · 3/1 08:30 → 11:05")
         check("旅行資訊：航班欄位（號碼、機場、時間、航廈、訂位）顯示成航班卡", info)
 
         def overview():
@@ -381,7 +381,7 @@ def main():
                 c.route(re.compile(r"https://example\.supabase\.co/.*"), mock.handle)
                 c.add_init_script(SEEN)
                 c.route(re.compile(r"https://(images\.unsplash\.com|cdn\.jsdelivr\.net)/.*"), lambda r: r.fulfill(status=204, body=""))
-                pg = c.new_page(); pg.on("dialog", lambda d: d.accept()); pg.on("pageerror", lambda e: errors.append(str(e)))
+                pg = c.new_page(); pg.on("dialog", lambda d: d.accept()); pg.on("pageerror", lambda e: errors.append(f"{e} @ {pg.url}"[:400]))
                 return c, pg
             ca, pa = session("a@test.tripin", "pass-a-123")
             pa.goto(BASE + "/login"); pa.fill("input[type=email]", "a@test.tripin"); pa.fill("input[type=password]", "pass-a-123")
@@ -440,7 +440,7 @@ def main():
             c = browser.new_context(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True, locale="zh-TW", reduced_motion="reduce")
             c.route(re.compile(r"https://example\.supabase\.co/.*"), mock.handle)
             c.route(re.compile(r"https://(images\.unsplash\.com|cdn\.jsdelivr\.net)/.*"), lambda r: r.fulfill(status=204, body=""))
-            w = c.new_page(); w.on("pageerror", lambda e: errors.append(str(e)))
+            w = c.new_page(); w.on("pageerror", lambda e: errors.append(f"{e} @ {w.url}"[:400]))
             w.goto(BASE + "/login"); w.fill("input[type=email]", "b@test.tripin"); w.fill("input[type=password]", "pass-b-123")
             w.get_by_role("button", name="登機（登入）").click()
             dialog = w.get_by_role("dialog", name=re.compile("歡迎回到旅點"))

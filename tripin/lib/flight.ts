@@ -33,14 +33,17 @@ export function airport(text: string) {
 }
 
 /** 一行摘要（總覽、全部旅行清單用）：CI110 · 5/16 08:30 TPE → FUK 11:40 */
-export function flightSummary(f: Flight) {
+export function flightSummary(f: Flight, title = '') {
   const from = airport(f.from), to = airport(f.to);
   const date = f.date ? `${Number(f.date.slice(5, 7))}/${Number(f.date.slice(8, 10))} ` : '';
   const route = [from.code || from.name, to.code || to.name].filter(Boolean).join(' → ');
-  return [f.no, `${date}${f.dep}`.trim(), route + (f.arr ? ` ${f.arr}` : '')].filter(Boolean).join(' · ');
+  const routeInTitle = Boolean(title && (from.code || from.name) && title.includes(from.code || from.name));
+  const when = `${date}${f.dep}${f.arr ? ` → ${f.arr}` : ''}`.trim();
+  return [title.includes(f.no) ? '' : f.no, routeInTitle ? '' : route, when].filter(Boolean).join(' · ');
 }
 
-export function infoText(info: Info) {
+/** 一行文字；給了標題就不重複標題裡已有的航班號碼與航線 */
+export function infoText(info: Info, title = '') {
   const flight = readFlight(info);
-  return flight ? flightSummary(flight) : info.value || '';
+  return flight ? flightSummary(flight, title) : info.value || '';
 }

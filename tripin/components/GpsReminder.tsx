@@ -91,14 +91,16 @@ export function GpsProvider({children}:{children:React.ReactNode}){
 export function GpsPanel(){
  const gps=useGps();
  return <section className="gps-panel" aria-label="GPS 購物提醒">
-  <h2>GPS｜靠近店家，提醒待購商品</h2>
-  <p>先在「提醒設定與店家」新增分店位置，再編輯商品選擇可購買的店家（可選多家）。</p>
-  <p className="gps-status" role="status">{gps.status}</p>
-  <div className="gps-actions">
-   {gps.running?<button className="btn" onClick={()=>gps.stop()}>停止定位</button>:<button className="btn primary" onClick={gps.start}>啟用定位提醒</button>}
-   <button className="btn" onClick={gps.openSettings}>提醒設定與店家</button>
+  <div className="gps-line">
+   <div className="gps-text"><h2>📍 靠近店家提醒</h2><p className="gps-status" role="status">{gps.status}{gps.groups.length?` · ${gps.groups.length} 家店有待購`:''}</p></div>
+   <div className="gps-actions">
+    {gps.running?<button className="btn" onClick={()=>gps.stop()}>停止</button>:<button className="btn primary" onClick={gps.start}>啟用</button>}
+    <button className="btn" onClick={gps.openSettings} aria-label="提醒設定與店家">設定</button>
+   </div>
   </div>
-  <p className="muted">距離 {gps.radius} 公尺 · 離開範圍且距上次提醒滿 30 分鐘才會再次提醒。僅在網頁開啟並位於前景時運作；位置不會上傳。{gps.groups.length?` 目前有 ${gps.groups.length} 家店設有待購商品。`:''}</p>
+  <details className="gps-help"><summary>怎麼用？</summary>
+   <p>先在「設定」新增分店位置，再編輯商品選擇可購買的店家（可選多家）。走到 {gps.radius} 公尺內會提醒；離開範圍且距上次提醒滿 30 分鐘才會再提醒。只在旅點開著、在前景時運作，位置不會上傳。</p>
+  </details>
  </section>;
 }
 
