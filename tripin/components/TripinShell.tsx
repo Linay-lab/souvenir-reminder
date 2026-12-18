@@ -15,7 +15,7 @@ import {Data,type Expense,type Info,type Item,type LocalData,type Plan,type Shop
 import {ItemEditor} from './ItemEditor';
 import {TripEditor} from './TripEditor';
 import {GpsProvider} from './GpsReminder';
-import {WelcomeSplash} from './Welcome';
+import {Mascot,WelcomeSplash} from './Welcome';
 import {compress} from '../lib/media';
 
 type NavPage='home'|'trips'|'library'|'shopping'|'plans'|'wallet'|'info'|'profile';
@@ -76,7 +76,7 @@ export function TripinShell({children}:{children:React.ReactNode}){
 
  const load=useCallback(async()=>{
   const r=session.repo,gen=session.generation;if(!r)return;
-  try{const next=await r.load();if(gen!==session.generation)return;setData(next);setLoadError('');}
+  try{const next=await r.load();if(gen!==session.generation)return;setData(next);setLoadError('');saveCache(session.userId,next);}
   catch(error){if(gen!==session.generation)return;setLoadError(message(error));setData(previous=>previous||emptyData());}
  },[]);
 
@@ -89,8 +89,11 @@ export function TripinShell({children}:{children:React.ReactNode}){
    if(typeof words==='string')setWelcomeText(words);
    if(id===session.userId)return;
    session.generation+=1;session.userId=id;setData(null);setEditorState(null);setLightbox(null);
-   if(!id){session.repo=null;setUser(null);router.replace('/login?next='+encodeURIComponent(window.location.pathname+window.location.search));return;}
-   session.repo=createCloudRepository(db,id);setUser({id,email});setWelcome(null);void load();
+   if(!id){session.repo=null;setUser(null);clearCache();router.replace('/login?next='+encodeURIComponent(window.location.pathname+window.location.search));return;}
+   session.repo=createCloudRepository(db,id);setUser({id,email});setWelcome(null);
+   // 先顯示這台裝置上次的資料，雲端讀完再換成最新的
+   const cached=readCache(id);if(cached)setData(cached);
+   void load();
    const gen=session.generation;void session.repo.welcomePhoto().then(url=>{if(gen===session.generation)setWelcome(url);}).catch(()=>{});
   }
   db.auth.getUser().then(({data:{user:u}})=>adopt(u?.id??null,u?.email??'',u?.user_metadata?.welcome_text??''));
@@ -118,7 +121,7 @@ export function TripinShell({children}:{children:React.ReactNode}){
   await run(r=>r.toggleItem(item));}
  const confirmRun=(text:string,action:(r:CloudRepository)=>Promise<void>,done:string)=>async()=>{if(window.confirm(text))await run(action,done);};
 
- async function signOut(){session.generation+=1;setData(null);await createClient().auth.signOut();router.replace('/login');}
+ async function signOut(){session.generation+=1;setData(null);clearCache();await createClient().auth.signOut();router.replace('/login');}
 
  const active=path==='/'?'home':path==='/trips'||path.startsWith('/trips/')?'trips':path==='/library'?'library':path==='/shopping'?'shopping':path==='/plans'?'plans':path==='/wallet'?'wallet':path==='/info'?'info':path==='/profile'?'profile':'';
  function navigate(page:NavPage){setEditor(null);router.push(page==='home'?'/':'/'+page);}
@@ -168,11 +171,11 @@ export function TripinShell({children}:{children:React.ReactNode}){
   photo:(url,title)=>{session.photoFocus=document.activeElement as HTMLElement;setLightbox({url,title});},
  }:null;
 
- if(!user)return <div className="tripin-root tripin-splash"><div className="brand" role="status">旅點<small>正在確認登入狀態…</small></div></div>;
+ if(!user)return <AppSplash/>;
 
  return <div className="tripin-root">
   <aside><div className="brand">旅點<small>每一站，都不錯過。 · Beta</small></div><nav id="nav">{navs.map(n=>navButton(n))}</nav><div className="notice">Beta 測試版<br/>資料同步在你的帳號，換裝置登入也看得到。</div>{user&&<button className="beta-logout" onClick={()=>void signOut()}>↪ 登出</button>}</aside>
-  <main id="app">{!value?<div className="notice" role="status">{user?'正在讀取雲端資料…':'正在確認登入狀態…'}</div>:<Context.Provider value={value}>{loadError&&<div className="notice" role="alert">{loadError} <button className="btn" onClick={()=>void load()}>重新讀取</button></div>}<GpsProvider key={user?.id}>{children}</GpsProvider><WelcomeSplash/></Context.Provider>}</main>
+  <main id="app">{!value?<AppSplash/>:<Context.Provider value={value}>{loadError&&<div className="notice" role="alert">{loadError} <button className="btn" onClick={()=>void load()}>重新讀取</button></div>}<GpsProvider key={user?.id}>{children}</GpsProvider><WelcomeSplash/></Context.Provider>}</main>
   <div className="bottom" id="bottom">{[navs[0],navs[1],navs[2],navs[3],navs[4]].map(n=>navButton(n,true))}</div>
   <div id="overlay">{value&&editor?.kind==='trip'&&<TripEditor trip={editor.trip} onSave={value.saveTrip} onClose={()=>setEditor(null)}/>}
    {value&&editor?.kind==='item'&&<ItemEditor item={editor.item} defaultTrip={editor.defaultTrip} data={value.data} onSave={value.saveItem} onClose={()=>setEditor(null)}/>}
@@ -182,4 +185,23 @@ export function TripinShell({children}:{children:React.ReactNode}){
   {user&&<button type="button" className={'feedback-fab'+(path==='/'||path==='/profile'?'':' elsewhere')} id="feedbackFab" aria-label="隨時回饋" onClick={()=>router.push('/feedback')}>✎<span className="fab-label"> 隨時回饋</span></button>}
   {lightbox&&<div id="photoLightbox" className="photo-lightbox" onClick={event=>{if(event.target===event.currentTarget)setLightbox(null);}}><div className="photo-lightbox-inner" role="dialog" aria-modal="true" aria-label="放大照片"><button ref={photoButton} id="photoClose" type="button" onClick={()=>setLightbox(null)} aria-label="關閉放大照片">✕</button><img id="photoLarge" src={lightbox.url} alt={lightbox.title}/><div id="photoCaption">{lightbox.title}</div></div></div>}
  </div>;
+}
+
+/** 開啟中的畫面：和 iPhone 啟動圖一樣（奶油底、小旅、旅點），從啟動到首頁不會跳來跳去 */
+function AppSplash(){
+ return <div className="tripin-root tripin-splash" role="status" aria-label="旅點讀取中">
+  <div className="splash-inner"><Mascot look={{x:0,y:0}}/><b>旅點</b><small>每一站，都不錯過。</small><span className="splash-dots" aria-hidden="true"><i/><i/><i/></span></div>
+ </div>;
+}
+
+// 這台裝置上次讀到的資料（只存自己的帳號，登出就清掉）。照片的簽名網址可能過期，雲端讀完會換新的。
+const CACHE='tripin-cache:';
+function readCache(uid:string):LocalData|null{
+ try{const raw=localStorage.getItem(CACHE+uid);if(!raw)return null;const parsed=JSON.parse(raw) as {v:number;data:LocalData};return parsed.v===1&&parsed.data?.trips?parsed.data:null;}catch{return null;}
+}
+function saveCache(uid:string|null|undefined,data:LocalData){
+ if(!uid)return;try{localStorage.setItem(CACHE+uid,JSON.stringify({v:1,data}));}catch{/* 存不下就算了 */}
+}
+function clearCache(){
+ try{for(const key of Object.keys(localStorage))if(key.startsWith(CACHE))localStorage.removeItem(key);}catch{/* ignore */}
 }

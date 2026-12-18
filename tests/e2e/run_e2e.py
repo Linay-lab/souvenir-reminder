@@ -286,8 +286,12 @@ def main():
         check("個人中心：顯示帳號、匯出備份", profile_export)
 
         def isolation():
+            uid_a = mock.users["a@test.tripin"]["id"]
+            keys = lambda: page.evaluate("Object.keys(localStorage).filter(k=>k.startsWith('tripin-cache:'))")
+            assert keys() == ["tripin-cache:" + uid_a], keys()   # 上次的資料只存自己的帳號
             page.get_by_role("button", name="登出").first.click()
             page.wait_for_url(re.compile(r"/login"), timeout=15000)
+            assert keys() == [], keys()                           # 登出就清掉
             login("b@test.tripin", "pass-b-123")
             expect(page.locator(".stamp").first).to_contain_text("0")
             expect(page.locator(".ticket")).to_have_count(0)
@@ -297,7 +301,7 @@ def main():
             expect(page.locator("main")).to_contain_text("找不到這趟旅行")
             page.goto(BASE + "/shopping?trip=" + trip_id())
             expect(page.locator("main")).not_to_contain_text("護唇膏")
-        check("資料隔離：登出後換 B 帳號，看不到 A 的任何資料", isolation)
+        check("資料隔離：裝置上只存自己帳號的資料、登出清除；換 B 帳號看不到 A 的任何資料", isolation)
 
         def import_backup():
             local = {"trips": [{"id": "t1", "name": "京都三日", "country": "日本", "city": "京都", "start": "2027-05-01", "end": "2027-05-03", "budget": 20000}],

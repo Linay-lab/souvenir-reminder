@@ -98,7 +98,7 @@ export function Welcome({onClose}:{onClose:()=>void}){
 }
 
 /** 小旅：圓圓的行李箱，眼睛會跟著看 */
-function Mascot({look}:{look:{x:number;y:number}}){
+export function Mascot({look}:{look:{x:number;y:number}}){
  const px=look.x*3.2,py=look.y*2.6;
  return <svg viewBox="0 0 200 220" width="190" height="209" aria-hidden="true">
   <ellipse cx="100" cy="206" rx="58" ry="8" fill="#E6DCCB"/>
